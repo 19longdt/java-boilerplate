@@ -1,0 +1,211 @@
+spring:
+  application:
+    name: java-boilerplate
+
+  # ── JPA ──────────────────────────────────────────────────────────────────
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc.batch_size: 50
+        order_inserts: true
+        order_updates: true
+        default_batch_fetch_size: 100
+        # dialect is auto-detected per datasource — do not set globally
+
+  # ── Kafka ─────────────────────────────────────────────────────────────────
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${spring.application.name}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.company.boilerplate.*"
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+  # ── Security ──────────────────────────────────────────────────────────────
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:8180/realms/boilerplate}
+
+  # ── Cache ─────────────────────────────────────────────────────────────────
+  cache:
+    type: redis
+
+  # ── Data Redis ────────────────────────────────────────────────────────────
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+
+# ── App datasources (4 HikariCP pools) ────────────────────────────────────
+# Set by environment/profile; no credentials in source control.
+app:
+  datasource:
+    mssql:
+      primary:
+        url: ${MSSQL_PRIMARY_URL:jdbc:sqlserver://localhost:1433;databaseName=boilerplate}
+        username: ${MSSQL_PRIMARY_USERNAME:sa}
+        password: ${MSSQL_PRIMARY_PASSWORD:}
+        driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+        hikari:
+          pool-name: mssql-primary
+          maximum-pool-size: 20
+          minimum-idle: 5
+          connection-timeout: 3000
+          max-lifetime: 1800000
+          leak-detection-threshold: 60000
+      secondary:
+        url: ${MSSQL_SECONDARY_URL:jdbc:sqlserver://localhost:1433;databaseName=boilerplate}
+        username: ${MSSQL_SECONDARY_USERNAME:sa}
+        password: ${MSSQL_SECONDARY_PASSWORD:}
+        driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+        hikari:
+          pool-name: mssql-secondary
+          maximum-pool-size: 30
+          minimum-idle: 5
+          read-only: true
+          connection-timeout: 3000
+          max-lifetime: 1800000
+    postgresql:
+      primary:
+        url: ${PG_PRIMARY_URL:jdbc:postgresql://localhost:5432/boilerplate}
+        username: ${PG_PRIMARY_USERNAME:postgres}
+        password: ${PG_PRIMARY_PASSWORD:}
+        driver-class-name: org.postgresql.Driver
+        hikari:
+          pool-name: pg-primary
+          maximum-pool-size: 20
+          minimum-idle: 5
+          connection-timeout: 3000
+          max-lifetime: 1800000
+          leak-detection-threshold: 60000
+      secondary:
+        url: ${PG_SECONDARY_URL:jdbc:postgresql://localhost:5432/boilerplate}
+        username: ${PG_SECONDARY_USERNAME:postgres}
+        password: ${PG_SECONDARY_PASSWORD:}
+        driver-class-name: org.postgresql.Driver
+        hikari:
+          pool-name: pg-secondary
+          maximum-pool-size: 30
+          minimum-idle: 5
+          read-only: true
+          connection-timeout: 3000
+          max-lifetime: 1800000
+
+  # ── Elasticsearch ─────────────────────────────────────────────────────────
+  elasticsearch:
+    uris: ${ES_URIS:http://localhost:9200}
+    username: ${ES_USERNAME:}
+    password: ${ES_PASSWORD:}
+
+  # ── Cache config ──────────────────────────────────────────────────────────
+  cache:
+    type: redis         # redis | two-tier | none
+    default-ttl: 600s   # 10 minutes default TTL
+
+  # ── Inbound channel toggles ───────────────────────────────────────────────
+  inbound:
+    grpc:
+      enabled: ${GRPC_ENABLED:true}
+    messaging:
+      enabled: ${MESSAGING_ENABLED:true}
+
+# ── Observability ─────────────────────────────────────────────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,circuitbreakers
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  health:
+    circuitbreakers:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+# ── Logging ───────────────────────────────────────────────────────────────
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+# ── gRPC server ───────────────────────────────────────────────────────────
+grpc:
+  server:
+    port: ${GRPC_PORT:9090}
+    security:
+      enabled: false  # configure TLS per environment
+
+# ── Resilience4j defaults ─────────────────────────────────────────────────
+# Override per external service instance in environment-specific YAMLs.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 80
+        slow-call-duration-threshold: 3s
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 5
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - java.io.IOException
+          - java.util.concurrent.TimeoutException
+          - org.springframework.web.client.HttpServerErrorException
+        ignore-exceptions:
+          - com.company.boilerplate.common.exception.BusinessException
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 500ms
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - java.io.IOException
+          - java.util.concurrent.TimeoutException
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 5s
+        cancel-running-future: true
+  bulkhead:
+    configs:
+      default:
+        max-concurrent-calls: 20
+        max-wait-duration: 100ms
+
+# ── Logstash destination (overridden per environment) ────────────────────
+logstash:
+  host: ${LOGSTASH_HOST:localhost}
+  port: ${LOGSTASH_PORT:5000}
+
+# ── Elastic APM (overridden per environment via elasticapm.properties) ───
+elastic:
+  apm:
+    server-url: ${ELASTIC_APM_SERVER_URL:http://localhost:8200}
+    service-name: ${spring.application.name}
+    environment: ${APP_ENV:local}
+    application-packages: com.company.boilerplate

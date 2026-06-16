@@ -1,0 +1,19 @@
+# Auto-convert line endings to CRLF for all files
+* text=auto eol=crlf
+
+# Java files
+*.java text eol=crlf
+
+# XML, config files
+*.xml text eol=crlf
+*.yaml text eol=crlf
+*.yml text eol=crlf
+*.properties text eol=crlf
+*.md text eol=crlf
+
+# Shell scripts — LF (Unix-style)
+*.sh text eol=lf
+
+# Git ignore line ending conversion for binary files
+*.jar binary
+*.class binary
