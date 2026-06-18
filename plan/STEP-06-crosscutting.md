@@ -4,9 +4,9 @@
 
 Implement 2 cross-cutting concern quan trọng nhất:
 
-**Redis cache** cho `ProductService`:
+**Redis cache** cho `ProductCatalogService`:
 - `getProductById` → `@Cacheable` với key gồm `tenantId`
-- `createProduct` / `updateProductPrice` → `@CacheEvict` sau khi commit
+- `createProduct` / `updateBasePrice` → `@CacheEvict` sau khi commit
 
 **Tenant context propagation**:
 - REST: `HandlerInterceptor` đọc header `X-Tenant-Id` → set `TenantContext`
@@ -28,8 +28,8 @@ Implement 2 cross-cutting concern quan trọng nhất:
 
 ## Prerequisite
 
-- STEP-04 (`TenantContext` đã tạo trong `persistence/relational/routing/`)
-- STEP-05 (`ProductService` methods đang dùng)
+- STEP-04 (`TenantContext` đã tạo trong `infrastructure/relational/routing/`)
+- STEP-05 (`ProductCatalogService` methods đang dùng)
 
 ---
 
@@ -46,8 +46,9 @@ src/main/java/com/company/boilerplate/
 │   ├── RedisConfig.java                        ← RedisCacheManager, serializer, TTL defaults
 │   ├── WebMvcConfig.java                       ← đăng ký TenantInterceptor
 │   └── KafkaConfig.java                        ← DLQ + TenantKafkaInterceptor + retry config
-└── service/
-    └── ProductService.java                     ← SỬA: thêm @Cacheable/@CacheEvict
+└── application/
+    └── catalog/
+        └── ProductCatalogService.java          ← SỬA: thêm @Cacheable/@CacheEvict
 ```
 
 ---
@@ -80,20 +81,20 @@ public class RedisConfig {
 
 **Bật/tắt** qua `app.cache.type=redis|none` — `ConditionalOnProperty` trên `RedisConfig`.
 
-### ProductService — Cache Annotations
+### ProductCatalogService — Cache Annotations
 
 ```java
 // Key BẮT BUỘC chứa tenantId (ADR-0006) — routing theo tenant, tránh rò rỉ data KH khác
-@Cacheable(value = "products", key = "#root.methodName + ':' + T(com.company.boilerplate.persistence.relational.routing.TenantContext).get() + ':' + #id")
+@Cacheable(value = "products", key = "#root.methodName + ':' + T(com.company.boilerplate.infrastructure.relational.routing.TenantContext).get() + ':' + #id")
 @Transactional(readOnly = true)
 public ProductResult getProductById(int id) { ... }
 
 // Evict SAU khi transaction commit — dùng @TransactionalEventListener
 @Transactional
-public ProductResult updateProductPrice(UpdateProductPriceCommand command) {
+public ProductResult createProduct(CreateProductCommand command) {
     ProductResult result = ...;
     // Publish internal evict event SAU commit
-    applicationEventPublisher.publishEvent(new ProductCacheEvictEvent(command.comId(), command.id()));
+    applicationEventPublisher.publishEvent(new ProductCacheEvictEvent(command.comId(), result.id()));
     return result;
 }
 
@@ -148,7 +149,7 @@ Trong mỗi interceptor sau khi set `TenantContext`, cũng set `MDC.put("tenant"
 |------|---------|
 | R10 | `TenantInterceptor`, `RedisConfig` dùng constructor injection |
 | R11 | Logger `private static final` trong mọi interceptor |
-| R12 | Final fields trong `@Service` — sau khi thêm cache, `ProductService` vẫn còn final fields |
+| R12 | Final fields trong `@Service` — sau khi thêm cache, `ProductCatalogService` vẫn còn final fields |
 | ADR-0006 | Cache key chứa tenant id; TTL set; evict sau commit không trước |
 | ADR-0002 | `TenantContext.clear()` trong `afterCompletion` / `finally` mọi entry point |
 
@@ -159,6 +160,6 @@ Trong mỗi interceptor sau khi set `TenantContext`, cũng set `MDC.put("tenant"
 1. `mvn test` PASS — thêm unit test: `getProductById` với cùng key 2 lần → repository chỉ được gọi 1 lần (cache hit lần 2).
 2. Cache key format: `"getProductById:mssql:123"` — chứa tenant và id.
 3. `TenantContext.get()` trong `afterCompletion` trả `null` (đã clear).
-4. `ProductService` sau khi thêm cache vẫn pass ArchUnit R9 (không @Transactional ngoài service), R12 (fields final).
+4. `ProductCatalogService` sau khi thêm cache vẫn pass ArchUnit R9 (không @Transactional ngoài application), R12 (fields final).
 5. Test tenant isolation: tenant A không thấy cache của tenant B (key khác nhau).
 6. Bật `app.cache.type=none` → `@Cacheable` không hoạt động (NoCacheManager), service vẫn chạy bình thường.

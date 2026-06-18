@@ -1,4 +1,5 @@
 domain product
+
 ```
 create table product
 (
@@ -22,37 +23,12 @@ create table product
     create_time               datetime,
     update_time               datetime,
     image                     nvarchar(500),
-    inventory_tracking        bit,
-    code2                     nvarchar(100),
-    unit_id                   int,
-    feature                   int,
-    eb_id                     int,
-    minimum_stock             decimal(21, 6),
-    normalized_name           nvarchar(512),
-    is_topping                bit,
-    discount_vat_rate         int,
-    out_price_tax             decimal(21, 6),
-    platform                  nvarchar(max),
-    type                      int,
-    extra                     nvarchar(max),
-    status                    int,
-    has_batch                 int,
-    id_medicine               varchar(100),
-    registration_number       nvarchar(100),
-    active_ingredient         nvarchar(512),
-    excise_tax_rate           int,
-    is_medicine               bit
-        constraint DF_product_is_medicine_bit default 0,
-    treatment_info            nvarchar(max),
-    is_imei_serial_management bit
-        constraint df_product_is_imei_serial_management default 0 not null,
-    career_tax                nvarchar(max),
-    scale_product             bit,
-    is_warranty               bit default 0
+    inventory_tracking        bit
 )
 ```
 
 domain product_group
+
 ```
 create table product_group
 (
@@ -67,14 +43,13 @@ create table product_group
     create_time     datetime,
     update_time     datetime,
     normalized_name nvarchar(512),
-    parent_id       bigint,
-    level           int default 1,
-    path            varchar(1024)
+    parent_id       bigint
 )
 go
 ```
 
 domain product_product_group
+
 ```
 create table product_product_group
 (
@@ -94,7 +69,8 @@ create table product_product_group
 go
 ```
 
-domain prouct_unit
+domain product_unit
+
 ```
 create table product_unit
 (
@@ -115,6 +91,7 @@ go
 ```
 
 domain product_product_unit
+
 ```
 create table product_product_unit
 (
@@ -132,19 +109,15 @@ create table product_product_unit
     sale_price           decimal(21, 6),
     direct_sale          bit,
     description          nvarchar(100),
-    creator              int,
-    updater              int,
-    create_time          datetime,
-    update_time          datetime,
     on_hand              decimal(21, 6),
     unit_normalized_name nvarchar(512),
     bar_code             varchar(50),
-    other_prices         ntext,
     product_name         nvarchar(512),
-    parent_id            int,
-    min_quantity         decimal(21, 6),
-    ext_sale_price       nvarchar(max),
-    normalized_name      varchar(800)
+    normalized_name      varchar(800),
+        creator              int,
+    updater              int,
+    create_time          datetime,
+    update_time          datetime
 )
 go
 ```

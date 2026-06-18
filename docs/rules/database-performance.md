@@ -374,6 +374,137 @@ public ProductResult createAndReturn(CreateProductCommand cmd) {
 
 ---
 
+## 6. EntityManager Query Types — Chọn đúng loại
+
+> Chọn sai loại query không gây bug nhưng gây lãng phí tài nguyên hoặc code khó maintain.
+> Rule ngắn: **đọc ít field → dùng constructor expression; query phức tạp DB-specific → NativeQuery; đủ field + cần update → TypedQuery\<Entity\>**.
+
+### 6.1 TypedQuery\<Entity\>
+
+```java
+entityManager.createQuery(
+    "SELECT p FROM ProductJpaEntity p WHERE p.comId = :comId", ProductJpaEntity.class)
+```
+
+**Load toàn bộ entity vào persistence context** — dirty tracking, 1st-level cache hoạt động.
+
+| Điểm mạnh | Điểm yếu |
+|---|---|
+| Type-safe, full field | SELECT * dù chỉ cần 3 field |
+| Dirty tracking → update ngay | Overhead persistence context |
+| Lazy association hoạt động | Không phù hợp read-only volume lớn |
+
+**Dùng khi**: cần update/merge entity sau khi load, cần lazy association, logic đơn giản.
+
+---
+
+### 6.2 Constructor Expression (DTO projection) — Ưu tiên cho read-only
+
+```java
+entityManager.createQuery(
+    "SELECT new com.company.boilerplate.application.catalog.result.ProductResult("
+        + "p.id, p.comId, p.code, p.name, p.normalizedName, p.basePrice, p.groupId, p.lifecycleState"
+        + ") FROM ProductJpaEntity p WHERE p.comId = :comId",
+    ProductResult.class)
+```
+
+**Không vào persistence context** — chỉ SELECT đúng column, trả thẳng ra record/DTO.
+
+| Điểm mạnh | Điểm yếu |
+|---|---|
+| Chỉ SELECT column cần thiết | Phải có constructor khớp đúng thứ tự |
+| Không dirty tracking → nhẹ hơn | Thêm/bớt field phải sửa cả query lẫn constructor |
+| Portable JPQL | Không thể update entity sau khi load |
+
+**Dùng khi**: read-only query trả về DTO/record, không cần update, volume trung bình đến lớn.
+Đây là **pattern ưu tiên** cho mọi query `findBy*` không cần write-back.
+
+---
+
+### 6.3 Tuple
+
+```java
+entityManager.createQuery(
+    "SELECT p.id, p.code, p.name FROM ProductJpaEntity p WHERE p.comId = :comId", Tuple.class)
+```
+
+**Truy xuất**: `tuple.get("code", String.class)` hoặc `tuple.get(1, String.class)` (by index).
+
+| Điểm mạnh | Điểm yếu |
+|---|---|
+| Chỉ SELECT column cần thiết | Verbose khi mapping ra record/DTO |
+| Linh hoạt khi chưa có DTO cố định | Dễ sai index khi thêm/bớt column |
+| Không persistence context | Ít type-safe hơn constructor expression |
+
+**Dùng khi**: ad-hoc query trong tool/report nội bộ, hoặc khi DTO chưa được định nghĩa và không muốn tạo class chỉ để map. Trong application code chuẩn, **ưu tiên constructor expression thay Tuple**.
+
+---
+
+### 6.4 NativeQuery
+
+```java
+// Không map entity
+Query q = entityManager.createNativeQuery(
+    "SELECT id, code, base_price FROM product WHERE com_id = ? AND base_price BETWEEN ? AND ?");
+q.setParameter(1, comId);
+// Trả Object[] — phải tự cast
+
+// Map vào entity
+Query q = entityManager.createNativeQuery(
+    "SELECT * FROM product WHERE com_id = ?", ProductJpaEntity.class);
+
+// Map vào DTO qua @SqlResultSetMapping
+Query q = entityManager.createNativeQuery(
+    "SELECT id, code FROM product WHERE ...", "ProductSummaryMapping");
+```
+
+| Điểm mạnh | Điểm yếu |
+|---|---|
+| SQL tối ưu tay, DB-specific syntax | Không portable (MSSQL vs PG syntax khác) |
+| Window function, CTE, PIVOT, hint | Object[] không type-safe, dễ lỗi cast |
+| Không qua JPQL parser | `@SqlResultSetMapping` verbose, dễ lỗi |
+
+**Dùng khi**:
+- Query dùng cú pháp DB-specific không có trong JPQL: `ROW_NUMBER()`, `PIVOT`, query hint (`WITH (NOLOCK)`)
+- CTE (`WITH ... AS (...)`) phức tạp mà JPQL không hỗ trợ
+- Tối ưu execution plan cụ thể bằng tay
+
+**KHÔNG dùng** chỉ vì "quen viết SQL" — constructor expression đã đủ cho 90% trường hợp đọc dữ liệu.
+
+---
+
+### 6.5 Bảng quyết định nhanh
+
+| Tình huống | Chọn |
+|---|---|
+| Query rồi **update** entity | `TypedQuery<Entity>` |
+| Read-only, trả DTO/record, field cố định | Constructor expression |
+| Read-only, field chưa cố định / ad-hoc | `Tuple` |
+| Cần cú pháp DB-specific / window function / CTE | `NativeQuery` |
+| Bulk INSERT hiệu năng cao | `saveAll()` (JPA) — chấp nhận overhead với IDENTITY PK |
+
+---
+
+### 6.6 Lưu ý khi mix trong cùng transaction
+
+Khi dùng `TypedQuery<Entity>` rồi sau đó dùng `@Modifying @Query` (JPQL bulk update) trong cùng transaction:
+
+```java
+// TypedQuery load entity vào persistence context
+ProductJpaEntity e = entityManager.createQuery(..., ProductJpaEntity.class)
+    .getSingleResult(); // cached
+
+// JPQL bulk update bypass persistence context
+jpaRepository.updateBasePrice(e.getId(), newPrice); // UPDATE thẳng DB
+
+// e.getBasePrice() vẫn là giá CŨ — 1st-level cache không biết
+```
+
+**Fix**: gọi `entityManager.refresh(e)` sau bulk update, hoặc tách thành transaction riêng biệt.
+Constructor expression và NativeQuery (không map entity) **không bị vấn đề này** vì không vào persistence context.
+
+---
+
 ## Checklist Review PR — Database
 
 Dùng khi review PR có migration Liquibase, query mới, hoặc thay đổi entity:
@@ -389,6 +520,9 @@ Dùng khi review PR có migration Liquibase, query mới, hoặc thay đổi ent
 - [ ] Khi cần quan hệ: dùng `JOIN FETCH` hoặc `@EntityGraph`?
 - [ ] List API có `Pageable`? Default page size ≤ 50?
 - [ ] Không `LIKE '%keyword%'` trên RDBMS — dùng ES thay thế?
+- [ ] Read-only query dùng constructor expression thay `TypedQuery<Entity>`?
+- [ ] `NativeQuery` chỉ dùng khi có cú pháp DB-specific thực sự cần — không dùng vì "quen SQL"?
+- [ ] Mix `TypedQuery<Entity>` + JPQL bulk update trong cùng transaction: có `entityManager.refresh()` sau update?
 
 ### Bulk Operation
 - [ ] Không loop `repository.save()` cho bulk → dùng `JdbcTemplate.batchUpdate`?

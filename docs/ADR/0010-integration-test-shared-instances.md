@@ -6,7 +6,7 @@
 
 ## Context
 
-Triển khai on-prem không dùng Docker (ADR-0009). Testcontainers — lựa chọn phổ biến cho integration test —
+Triển khai on-prem không dùng Docker. Testcontainers — lựa chọn phổ biến cho integration test —
 yêu cầu Docker daemon trên máy dev/CI. Môi trường không có Docker nên cần chiến lược test khác. Team có thể
 cấp các **instance test cài sẵn** (MSSQL/PG/ES/Kafka/Redis) trên server test.
 

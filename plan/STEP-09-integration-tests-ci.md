@@ -31,10 +31,11 @@ Tạo bộ integration test kết nối shared test instances và CI pipeline:
 ```
 src/test/java/com/company/boilerplate/
 ├── arch/
-│   └── ArchitectureRulesTest.java          ← đã có STEP-01; verify đủ R1–R16
-├── service/
-│   └── ProductServiceTest.java             ← đã có STEP-02; có thể bổ sung case
-├── api/web/
+│   └── ArchitectureRulesTest.java          ← đã có STEP-01; verify đủ R1–R17
+├── application/
+│   └── catalog/
+│       └── ProductCatalogServiceTest.java  ← đã có STEP-02; có thể bổ sung case
+├── presentation/web/
 │   └── ProductControllerTest.java          ← đã có STEP-05; bổ sung error cases
 └── integration/
     ├── MultiDatasourceRoutingIT.java        ← verify đúng pool theo tenant × readOnly
@@ -236,7 +237,7 @@ jobs:
 
 | Rule | Kiểm tra |
 |------|---------|
-| ArchUnit | Tất cả 16 @ArchTest PASS trong CI |
+| ArchUnit | Tất cả 17 @ArchTest PASS trong CI |
 | ADR-0010 | Tests skip gracefully khi infra không có — không fail CI |
 | ADR-0010 | Data isolation: rollback/cleanup sau mỗi test |
 | ADR-0009 | CI không có `docker build`, `docker push`, `docker-compose` |
@@ -248,8 +249,8 @@ jobs:
 
 1. `mvn test` (unit only) PASS trên máy không có infra.
 2. `mvn verify -P integration-test` PASS khi có shared instances, PASS (skip) khi không có.
-3. ArchUnit 16 test PASS — vi phạm bất kỳ R1–R16 → build fail.
-4. JaCoCo: `service.*` package ≥ 80% line coverage.
+3. ArchUnit 17 test PASS — vi phạm bất kỳ R1–R17 → build fail.
+4. JaCoCo: `application.*` package ≥ 80% line coverage.
 5. CI pipeline: push → chạy đủ bước; artifact `target/*.jar` được upload.
 6. `CircuitBreakerIT`: sau 10 lần lỗi → `cb.getState() == OPEN` → fallback được gọi.
 7. `MultiDatasourceRoutingIT`: `@Transactional(readOnly=true)` → secondary pool được dùng.

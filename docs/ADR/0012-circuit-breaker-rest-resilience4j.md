@@ -54,14 +54,14 @@ public CompletableFuture<PaymentResult> processPayment(PaymentRequest request) {
 
 private CompletableFuture<PaymentResult> paymentFallback(PaymentRequest request, Throwable ex) {
     log.warn("Payment circuit open or timeout, falling back: {}", ex.getMessage());
-    // trả kết quả mặc định hoặc throw BusinessException cho Service xử lý
+    // trả kết quả mặc định hoặc throw SystemException cho Service xử lý
     return CompletableFuture.failedFuture(
-        new BusinessException("PAYMENT_SERVICE_UNAVAILABLE", "Payment service unavailable", HttpStatus.SERVICE_UNAVAILABLE));
+        new SystemException("PAYMENT_SERVICE_UNAVAILABLE", "Payment service unavailable"));
 }
 ```
 
 > **Vị trí đặt annotation**: trên outbound adapter trong `api/` hoặc `common/client/` — KHÔNG đặt trên
-> `service/`. Service không biết gì về circuit breaker; chỉ nhận `BusinessException` nếu circuit mở.
+> `service/`. Service không biết gì về circuit breaker; chỉ nhận `SystemException` nếu circuit mở.
 
 ---
 
@@ -85,7 +85,10 @@ resilience4j:
           - java.util.concurrent.TimeoutException
           - org.springframework.web.client.HttpServerErrorException
         ignore-exceptions:
-          - com.company.common.exception.BusinessException  # lỗi nghiệp vụ không tính failure
+          - com.company.boilerplate.domain.exception.BadRequestException        # 400 — input lỗi, không tính failure
+          - com.company.boilerplate.domain.exception.NotFoundException          # 404 — không tìm thấy, không tính failure
+          - com.company.boilerplate.domain.exception.ConflictException          # 409 — conflict nghiệp vụ, không tính failure
+          - com.company.boilerplate.domain.exception.UnprocessableEntityException  # 422 — business rule, không tính failure
 
   retry:
     instances:
@@ -152,7 +155,7 @@ Circuit breaker **chỉ áp dụng cho outbound network call** sang external ser
 
 | Tình huống | Fallback phù hợp |
 |---|---|
-| Circuit mở / timeout | Throw `BusinessException` với `httpStatus=503` → caller nhận lỗi rõ |
+| Circuit mở / timeout | Throw `SystemException` (500) → caller nhận lỗi rõ |
 | Non-critical data (ví dụ enrichment) | Trả giá trị mặc định / partial result |
 | Cache available | Trả cached result cũ + log warning |
 | Idempotent write | Queue lại (async retry sau) |

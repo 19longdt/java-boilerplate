@@ -3,7 +3,7 @@
 ## Mục tiêu
 
 Implement fault tolerance pattern cho mọi outbound HTTP call sang external service:
-- Outbound client mẫu trong `common/client/` với đầy đủ 3 lớp decorator
+- Outbound client mẫu trong `application/client/` với đầy đủ 3 lớp decorator
 - Cấu hình Resilience4j per-instance trong `application.yml`
 - Fallback rõ ràng (throw `BusinessException` cho write, partial result cho read)
 - Actuator health endpoint expose trạng thái circuit
@@ -25,7 +25,7 @@ Annotation đặt trên **outbound adapter**, KHÔNG trên Service (ADR-0012).
 ## Prerequisite
 
 - STEP-01 (`spring-boot-starter-aop` đã có trong pom.xml, `resilience4j-spring-boot3` đã có)
-- STEP-02 (`BusinessException`, `SystemException` đã có)
+- STEP-02 (domain exceptions đã có trong `domain/exception/`: `SystemException`, `BaseException`, v.v.)
 
 ---
 
@@ -33,7 +33,7 @@ Annotation đặt trên **outbound adapter**, KHÔNG trên Service (ADR-0012).
 
 ```
 src/main/java/com/company/boilerplate/
-└── common/
+└── application/
     └── client/
         ├── ExternalPricingClient.java          ← mẫu: gọi external pricing service
         ├── ExternalInventoryClient.java        ← mẫu: gọi external inventory service
@@ -107,8 +107,9 @@ public class ExternalInventoryClient {
     private CompletableFuture<InventoryResult> inventoryFallback(InventoryRequest request, Throwable ex) {
         log.warn("Circuit open for externalInventory: {}", ex.getMessage());
         return CompletableFuture.failedFuture(
-            new BusinessException("INVENTORY_SERVICE_UNAVAILABLE",
-                "Dịch vụ kho tạm thời không khả dụng", HttpStatus.SERVICE_UNAVAILABLE));
+            new SystemException("INVENTORY_SERVICE_UNAVAILABLE",
+                "Dịch vụ kho tạm thời không khả dụng"));
+        // SystemException → HTTP 500 (GlobalExceptionHandler trong presentation/ map type → status)
     }
 }
 ```
@@ -127,7 +128,7 @@ resilience4j:
         failure-rate-threshold: 50
         wait-duration-in-open-state: 30s
         ignore-exceptions:
-          - com.company.boilerplate.common.exception.BusinessException
+          - com.company.boilerplate.domain.exception.BadRequestException
       externalInventory:
         base-config: default
         failure-rate-threshold: 30      # inventory quan trọng hơn — ngưỡng thấp hơn
@@ -174,17 +175,17 @@ management.health.circuitbreakers.enabled: true
 | R11 | Logger `private static final` |
 | R12 | Nếu annotated `@Service` — fields phải final (client dùng `@Component`, cũng nên final) |
 | R13 | `PricingRequest`, `PricingResult`, `InventoryRequest`, `InventoryResult` là record |
-| R14 | Fallback throw `BusinessException` (không `RuntimeException` raw) |
+| R14 | Fallback throw extend `BaseException` — dùng `SystemException` cho service unavailable (không `RuntimeException` raw) |
 | R15 | Không `System.out` trong fallback |
-| ADR-0012 | Annotation trên client method, KHÔNG trên `ProductService` |
+| ADR-0012 | Annotation trên client method, KHÔNG trên `ProductCatalogService` |
 
 ---
 
 ## Acceptance Criteria (Verify)
 
 1. `mvn compile` PASS — `@CircuitBreaker`, `@Retry`, `@TimeLimiter` annotation được resolve.
-2. `ExternalPricingClient` và `ExternalInventoryClient` không được annotate trên `ProductService`.
+2. `ExternalPricingClient` và `ExternalInventoryClient` không được annotate trên `ProductCatalogService`.
 3. Fallback method tồn tại với đúng signature `(RequestType, Throwable)`.
 4. `PricingRequest`, `PricingResult`, `InventoryRequest`, `InventoryResult` là `record` (R13).
 5. Actuator `/actuator/health` response chứa `circuitBreakers` section.
-6. (Integration test — STEP-09) Mock external service lỗi 10 lần → circuit chuyển `OPEN` → fallback được gọi → verify `BusinessException(503)` được trả.
+6. (Integration test — STEP-09) Mock external service lỗi 10 lần → circuit chuyển `OPEN` → fallback được gọi → verify `SystemException` được throw (GlobalExceptionHandler map sang HTTP 500).

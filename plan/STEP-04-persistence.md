@@ -6,12 +6,12 @@ Implement toàn bộ lớp persistence cho module `Product`:
 - JPA entities (1 bộ dùng chung MSSQL + PG — Phase 1)
 - 4 HikariCP pool độc lập + `LazyConnectionDataSourceProxy` + `TenantReadWriteRoutingDataSource`
 - `TenantContext` ThreadLocal (routing key + cleanup)
-- `ProductRelationalRepository` implements `ProductRepository` (entity ↔ Command/Result mapping nội bộ)
+- `ProductRelationalRepository` implements `ProductRepository` (entity ↔ Result mapping nội bộ)
 - `ProductEsRepository` implements `ProductSearchRepository` (Elasticsearch, read-only)
 - Liquibase changelogs — schema cho MSSQL và PostgreSQL
 - `DataSourceConfig` Spring configuration bean
 
-Sau bước này: Service → Repository → DB routing hoạt động đúng theo tenant × readOnly.
+Sau bước này: application service → repository interface → DB routing hoạt động đúng theo tenant × readOnly.
 
 ---
 
@@ -20,18 +20,18 @@ Sau bước này: Service → Repository → DB routing hoạt động đúng th
 | ADR | Quyết định liên quan |
 |-----|---------------------|
 | ADR-0002 | 4 pool (mssql-primary, mssql-secondary, pg-primary, pg-secondary); `LazyConnectionDataSourceProxy` BẮT BUỘC; routing = `tenant + readOnly`; repository trả Result không trả entity |
-| ADR-0003 | Tách write repo (`persistence.relational`) vs search repo (`persistence.search`) |
-| ADR-0004 | ES read-only — không có write method trong `persistence.search` |
+| ADR-0003 | Tách write repo (`infrastructure.relational`) vs search repo (`infrastructure.search`) |
+| ADR-0004 | ES read-only — không có write method trong `infrastructure.search` |
 | ADR-0007 | PK `int identity`; bulk insert dùng `JdbcTemplate.batchUpdate`, không loop `save()` |
 | ADR-0010 | Integration test với shared instances, không Testcontainers |
-| ADR-0011 | R3 (persistence không import api), R5 (relational impl trong persistence.relational), R6 (ES impl trong persistence.search), R7 (search read-only) |
+| ADR-0011 | R3 (infrastructure không import presentation), R5 (relational impl trong infrastructure.relational), R6 (ES impl trong infrastructure.search), R7 (search read-only) |
 
 ---
 
 ## Prerequisite
 
-- STEP-02 (ProductRepository interface, Command, Result)
-- STEP-03 (ProductEntityMapper placeholder)
+- STEP-02 (domain repository interfaces: `domain/{context}/repository/`, Command, Result)
+- STEP-03 (`ProductEntityMapper` placeholder trong `infrastructure/relational/mapper/`)
 
 ---
 
@@ -39,7 +39,7 @@ Sau bước này: Service → Repository → DB routing hoạt động đúng th
 
 ```
 src/main/java/com/company/boilerplate/
-├── persistence/
+├── infrastructure/
 │   ├── relational/
 │   │   ├── entity/
 │   │   │   ├── ProductJpaEntity.java               ← @Entity, int identity PK
@@ -47,15 +47,16 @@ src/main/java/com/company/boilerplate/
 │   │   │   ├── ProductUnitJpaEntity.java
 │   │   │   ├── ProductProductGroupJpaEntity.java    ← @Embeddable many-to-many
 │   │   │   └── ProductProductUnitJpaEntity.java
-│   │   ├── ProductRelationalRepository.java         ← implements ProductRepository
-│   │   ├── ProductEntityMapper.java                 ← @Mapper MapStruct (nội bộ)
+│   │   ├── ProductRelationalRepository.java         ← implements domain/catalog/repository/ProductRepository
+│   │   ├── mapper/
+│   │   │   └── ProductEntityMapper.java             ← @Mapper MapStruct (nội bộ infrastructure)
 │   │   └── routing/
 │   │       ├── TenantContext.java                   ← ThreadLocal, PHẢI clear sau request
 │   │       └── TenantReadWriteRoutingDataSource.java ← extends AbstractRoutingDataSource
 │   └── search/
 │       ├── document/
 │       │   └── ProductDocument.java                 ← ES document mapping
-│       └── ProductEsRepository.java                 ← implements ProductSearchRepository
+│       └── ProductEsRepository.java                 ← implements domain/search/repository/ProductSearchRepository
 └── config/
     └── DataSourceConfig.java                        ← 4 HikariCP pools + LazyProxy + EMF
 
@@ -81,10 +82,10 @@ src/main/resources/db/changelog/
 - `@Id @GeneratedValue(strategy = GenerationType.IDENTITY) int id`
 - Fields: `comId`, `code`, `name`, `normalizedName`, `price`, `active`, `status`
 - Audit: `createdBy`, `updatedBy`, `createdAt` (`@CreatedDate`), `updatedAt` (`@LastModifiedDate`) qua `@EntityListeners(AuditingEntityListener.class)`
-- Association `@OneToMany` với `ProductProductGroupJpaEntity` và `ProductProductUnitJpaEntity` → **LAZY** (R7 ADR-0002)
-- **Không expose ra ngoài persistence/** (ArchUnit R2, R3)
+- Association `@OneToMany` → **LAZY** (default)
+- **Không expose ra ngoài `infrastructure/`** (ArchUnit R2, R3)
 
-**`ProductGroupJpaEntity`**: `id`, `comId`, `code`, `name`, `parentId`, `level`, `path` (materialized path cho cây)
+**`ProductGroupJpaEntity`**: `id`, `comId`, `code`, `name`, `parentId`, `level`, `path` (materialized path)
 
 ### TenantContext
 
@@ -99,8 +100,6 @@ public class TenantContext {
     public static void clear() { TENANT.remove(); }
 }
 ```
-
-Mặc định tenant = `"mssql"` nếu không set.
 
 ### TenantReadWriteRoutingDataSource
 
@@ -133,14 +132,14 @@ public class DataSourceConfig {
 }
 ```
 
-**Lưu ý quan trọng:** `@Primary` bean `DataSource` là `LazyConnectionDataSourceProxy`. Spring Boot autoconfigure JPA phải bị **disable** (`@SpringBootApplication(exclude = {DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class})`) và cấu hình thủ công hoàn toàn.
+**Lưu ý:** `@Primary` bean `DataSource` là `LazyConnectionDataSourceProxy`. Spring Boot autoconfigure JPA phải bị **disable** (`@SpringBootApplication(exclude = {DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class})`) và cấu hình thủ công.
 
 ### ProductRelationalRepository
 
 ```java
 @Repository
 public class ProductRelationalRepository implements ProductRepository {
-    private final JpaRepository<ProductJpaEntity, Integer> jpaRepo;  // Spring Data JPA internal
+    private final JpaRepository<ProductJpaEntity, Integer> jpaRepo;
     private final ProductEntityMapper mapper;
     private final JdbcTemplate jdbcTemplate;
 
@@ -155,7 +154,6 @@ public class ProductRelationalRepository implements ProductRepository {
     public Optional<ProductResult> findById(int id) {
         return jpaRepo.findById(id).map(mapper::toResult);
     }
-    // Entity ↔ Command/Result mapping NỘI BỘ qua ProductEntityMapper
     // Entity KHÔNG bao giờ ra ngoài class này
 }
 ```
@@ -180,8 +178,8 @@ public class ProductEsRepository implements ProductSearchRepository {
 
 ### Liquibase Changelogs
 
-- `db.changelog-master.xml`: `<include file="common/001-create-product-tables.xml"/>` + per-DB includes có `<preconditions dbms="mssql">` / `<preconditions dbms="postgresql">`
-- Index bắt buộc (ADR database-performance): FK columns (`product_id`, `product_group_id`, `product_unit_id`), filter columns (`com_id`, `code`, `active`, `normalized_name`)
+- `db.changelog-master.xml`: `<include file="common/001-create-product-tables.xml"/>` + per-DB includes với `<preconditions dbms="mssql">` / `<preconditions dbms="postgresql">`
+- Index bắt buộc: FK columns (`product_id`, `product_group_id`), filter columns (`com_id`, `code`, `active`, `normalized_name`)
 - PK: MSSQL dùng `IDENTITY(1,1)`, PG dùng `GENERATED ALWAYS AS IDENTITY`
 
 ---
@@ -190,14 +188,13 @@ public class ProductEsRepository implements ProductSearchRepository {
 
 | Rule | Kiểm tra |
 |------|---------|
-| R2 | `ProductRelationalRepository` không bị import bởi Service (interface boundary) |
-| R3 | `persistence/` không import `api/` |
-| R5 | `ProductRelationalRepository` nằm trong `persistence.relational` |
-| R6 | `ProductEsRepository` nằm trong `persistence.search` |
+| R2 | `ProductRelationalRepository` không bị import bởi application service (interface boundary) |
+| R3 | `infrastructure/` không import `presentation/` |
+| R5 | `ProductRelationalRepository` nằm trong `infrastructure.relational` |
+| R6 | `ProductEsRepository` nằm trong `infrastructure.search` |
 | R7 | `ProductEsRepository` / `ProductDocument` không có method write/delete |
 | R10 | `DataSourceConfig`, `ProductRelationalRepository` dùng constructor injection |
 | R11 | Logger `private static final` trong mọi class có log |
-| R12 | Nếu dùng `@Service` annotation trên bất kỳ class nào — fields phải `final` |
 | ADR-0002 | `LazyConnectionDataSourceProxy` wraps routing datasource — verify trong `DataSourceConfig` |
 | ADR-0007 | Không dùng loop `repository.save()` cho bulk — dùng `JdbcTemplate.batchUpdate` |
 
@@ -206,10 +203,11 @@ public class ProductEsRepository implements ProductSearchRepository {
 ## Acceptance Criteria (Verify)
 
 1. `mvn compile` PASS — entity classes compile, MapStruct generates `ProductEntityMapperImpl`.
-2. `DataSourceConfig` có bean `DataSource` là `LazyConnectionDataSourceProxy` (không phải `AbstractRoutingDataSource` trực tiếp).
-3. `TenantReadWriteRoutingDataSource.determineCurrentLookupKey()` trả đúng 4 keys: `mssql-primary`, `mssql-secondary`, `pg-primary`, `pg-secondary`.
-4. `ProductEsRepository` không có method nào match `(save|delete|update|insert|create|modify|index|put).*` — ArchUnit R7 PASS.
-5. `ProductRelationalRepository` nằm trong `persistence.relational` — ArchUnit R5 PASS.
-6. Liquibase changelogs tạo đầy đủ bảng `product`, `product_group`, `product_unit`, `product_product_group`, `product_product_unit` với FK và indexes.
-7. (Integration test — yêu cầu shared instances) Routing `@Transactional(readOnly=true)` → secondary pool; `@Transactional` → primary pool.
-8. `TenantContext.clear()` được gọi trong Filter/Interceptor `afterCompletion` — không để leak.
+2. `DataSourceConfig` có bean `DataSource` là `LazyConnectionDataSourceProxy`.
+3. `TenantReadWriteRoutingDataSource.determineCurrentLookupKey()` trả đúng 4 keys.
+4. `ProductEsRepository` không có method nào match write pattern — ArchUnit R7 PASS.
+5. `ProductRelationalRepository` nằm trong `infrastructure.relational` — ArchUnit R5 PASS.
+6. `ProductEsRepository` nằm trong `infrastructure.search` — ArchUnit R6 PASS.
+7. Liquibase changelogs tạo đầy đủ bảng với FK và indexes.
+8. (Integration test) Routing `@Transactional(readOnly=true)` → secondary pool; `@Transactional` → primary pool.
+9. `TenantContext.clear()` được gọi trong `afterCompletion` — không để leak.

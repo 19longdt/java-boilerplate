@@ -34,6 +34,7 @@
         <elastic-apm-attach.version>1.49.0</elastic-apm-attach.version>
         <springdoc.version>2.5.0</springdoc.version>
         <resilience4j.version>2.2.0</resilience4j.version>
+        <wiremock.version>3.9.1</wiremock.version>
 
         <!-- Plugin versions -->
         <spotless.version>2.43.0</spotless.version>
@@ -44,9 +45,9 @@
         <find-sec-bugs.version>1.13.0</find-sec-bugs.version>
         <jacoco.version>0.8.12</jacoco.version>
 
-        <!-- JaCoCo coverage thresholds -->
-        <jacoco.line.coverage>0.90</jacoco.line.coverage>
-        <jacoco.branch.coverage>0.85</jacoco.branch.coverage>
+        <!-- JaCoCo coverage thresholds — target ≥ 80% line / ≥ 70% branch (plan spec) -->
+        <jacoco.line.coverage>0.80</jacoco.line.coverage>
+        <jacoco.branch.coverage>0.70</jacoco.branch.coverage>
     </properties>
 
     <dependencyManagement>
@@ -229,6 +230,19 @@
             <version>${archunit.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- H2 in-memory DB for integration test context startup without real databases -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- WireMock for HTTP-level circuit breaker integration tests -->
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock</artifactId>
+            <version>${wiremock.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -403,6 +417,17 @@
                 </executions>
             </plugin>
 
+            <!-- ===== Surefire — exclude IT classes from unit test phase ===== -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>**/*IT.java</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+
             <!-- ===== JaCoCo — coverage gate ≥ 90% ===== -->
             <plugin>
                 <groupId>org.jacoco</groupId>
@@ -433,7 +458,9 @@
                                 <rule>
                                     <element>PACKAGE</element>
                                     <includes>
-                                        <include>com.company.boilerplate.service.*</include>
+                                        <include>com.company.boilerplate.application.catalog</include>
+                                        <include>com.company.boilerplate.application.group</include>
+                                        <include>com.company.boilerplate.application.pricing</include>
                                     </includes>
                                     <limits>
                                         <limit>

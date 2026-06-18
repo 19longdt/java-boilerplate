@@ -1,13 +1,13 @@
-# STEP-01: Maven Skeleton + Package Structure + ArchUnit R1–R16 + Static Analysis
+# STEP-01: Maven Skeleton + Package Structure + ArchUnit R1–R17 + Static Analysis
 
 ## Mục tiêu
 
 Tạo nền tảng kỹ thuật cho toàn bộ boilerplate:
 - Maven project với đầy đủ dependencies và plugins
-- Cấu trúc package phản ánh kiến trúc Layered (ADR-0001)
-- **16 ArchUnit test** cho R1–R16 chạy trong CI, fail build nếu vi phạm
+- Cấu trúc package phản ánh Clean Architecture có chọn lọc (ADR-0001)
+- **17 ArchUnit test** cho R1–R17 chạy trong CI, fail build nếu vi phạm
 - Config Checkstyle / PMD / SpotBugs + find-sec-bugs
-- Exception hierarchy (`BaseException → BusinessException / SystemException`)
+- Exception hierarchy (`BaseException → NotFoundException / BadRequestException / ConflictException / UnprocessableEntityException / SystemException`) trong `domain/exception/`
 - `application.yml` skeleton với 4-pool datasource placeholder
 
 Output của bước này: `mvn verify` PASS trên codebase gần như rỗng (chỉ có skeleton).
@@ -18,10 +18,10 @@ Output của bước này: `mvn verify` PASS trên codebase gần như rỗng (c
 
 | ADR | Quyết định liên quan |
 |-----|---------------------|
-| ADR-0001 | Kiến trúc Layered — 6 package: api, service, repository, persistence, common, config |
+| ADR-0001 | Clean Architecture có chọn lọc — 5 package: presentation, application, domain, infrastructure, config |
 | ADR-0002 | 4 HikariCP pool (placeholder trong application.yml) + LazyConnectionDataSourceProxy |
 | ADR-0009 | On-premise fat JAR — `spring-boot-maven-plugin` + không có Docker |
-| ADR-0011 | ArchUnit R1–R16 + Checkstyle + PMD + SpotBugs |
+| ADR-0011 | ArchUnit R1–R17 + Checkstyle + PMD + SpotBugs |
 
 ---
 
@@ -45,7 +45,7 @@ java-boilerplate/
     ├── main/
     │   ├── java/com/company/boilerplate/
     │   │   ├── JavaBoilerplateApplication.java      ← @SpringBootApplication
-    │   │   ├── api/
+    │   │   ├── presentation/
     │   │   │   ├── package-info.java
     │   │   │   ├── web/
     │   │   │   │   ├── package-info.java
@@ -54,12 +54,19 @@ java-boilerplate/
     │   │   │   └── messaging/
     │   │   │       ├── package-info.java
     │   │   │       └── dto/package-info.java
-    │   │   ├── service/
+    │   │   ├── application/
     │   │   │   ├── package-info.java
-    │   │   │   ├── command/package-info.java
-    │   │   │   └── result/package-info.java
-    │   │   ├── repository/package-info.java
-    │   │   ├── persistence/
+    │   │   │   └── client/package-info.java         ← outbound HTTP clients (circuit breaker)
+    │   │   ├── domain/
+    │   │   │   ├── package-info.java
+    │   │   │   └── exception/
+    │   │   │       ├── BaseException.java           ← abstract, RuntimeException, no HttpStatus
+    │   │   │       ├── NotFoundException.java       ← → 404
+    │   │   │       ├── BadRequestException.java     ← → 400
+    │   │   │       ├── ConflictException.java       ← → 409
+    │   │   │       ├── UnprocessableEntityException.java  ← → 422
+    │   │   │       └── SystemException.java         ← → 500
+    │   │   ├── infrastructure/
     │   │   │   ├── package-info.java
     │   │   │   ├── relational/
     │   │   │   │   ├── package-info.java
@@ -69,11 +76,7 @@ java-boilerplate/
     │   │   │       ├── package-info.java
     │   │   │       └── document/package-info.java
     │   │   ├── common/
-    │   │   │   ├── package-info.java
-    │   │   │   └── exception/
-    │   │   │       ├── BaseException.java           ← abstract, RuntimeException
-    │   │   │       ├── BusinessException.java       ← 4xx domain errors
-    │   │   │       └── SystemException.java         ← 5xx infrastructure errors
+    │   │   │   └── package-info.java                ← utilities thuần Java (không có exception)
     │   │   └── config/package-info.java
     │   └── resources/
     │       ├── application.yml                      ← skeleton: 4 datasource pools, Kafka, Redis,
@@ -82,7 +85,7 @@ java-boilerplate/
     └── test/
         └── java/com/company/boilerplate/
             └── arch/
-                └── ArchitectureRulesTest.java       ← R1–R16 (16+ @ArchTest methods)
+                └── ArchitectureRulesTest.java       ← R1–R17 (17+ @ArchTest methods)
 ```
 
 ---
@@ -117,9 +120,9 @@ java-boilerplate/
 | `maven-checkstyle-plugin` | checkstyle.xml, fail build trên violation |
 | `maven-pmd-plugin` | pmd.xml, CPD (minimumTokens=100), exclude MapStruct generated |
 | `spotbugs-maven-plugin` | spotbugs-exclude.xml, find-sec-bugs plugin |
-| `jacoco-maven-plugin` | coverage gate ≥ 80% line / ≥ 70% branch trên package `service.*` |
+| `jacoco-maven-plugin` | coverage gate ≥ 80% line / ≥ 70% branch trên package `application.*` |
 
-### ArchUnit test — R1–R16
+### ArchUnit test — R1–R17
 
 File: `src/test/java/com/company/boilerplate/arch/ArchitectureRulesTest.java`
 
@@ -127,32 +130,37 @@ File: `src/test/java/com/company/boilerplate/arch/ArchitectureRulesTest.java`
 
 | Rule | ArchUnit expression tóm tắt |
 |------|----------------------------|
-| R1 | `noClasses().that().resideInAnyPackage("..api.web..", "..api.grpc..", "..api.messaging..").should().accessClassesThat().resideInAnyPackage("..repository..", "..persistence..")` |
-| R2 | `noClasses().that().resideInAPackage("..service..").should().dependOnClassesThat().resideInAPackage("..persistence..")` |
-| R3 | `noClasses().that().resideInAPackage("..persistence..").should().dependOnClassesThat().resideInAPackage("..api..")` |
-| R4 | `classes().that().resideInAPackage("..repository..").should().beInterfaces().andShould().haveSimpleNameEndingWith("Repository")` |
-| R5 | `noClasses().that().haveSimpleNameEndingWith("RelationalRepository").should().resideOutsideOfPackage("..persistence.relational..")` |
-| R6 | `noClasses().that().haveSimpleNameEndingWith("EsRepository").should().resideOutsideOfPackage("..persistence.search..")` |
-| R7 | `noMethods().that().areDeclaredInClassesThat().resideInAPackage("..persistence.search..").and().haveNameMatching("(save\|delete\|insert\|update\|..)(.*)")` |
-| R8 | `classes().that().haveSimpleNameEndingWith("Controller").should().resideInAPackage("..api.web..")` (+ GrpcService, Consumer) |
-| R9 | `noClasses/noMethods().that().resideOutsideOfPackages("..service..", "..config..").should().beAnnotatedWith(Transactional.class)` |
+| R1 | `noClasses().that().resideInAnyPackage("..presentation.web..", "..presentation.grpc..", "..presentation.messaging..").should().accessClassesThat().resideInAnyPackage("..domain..", "..infrastructure..")` |
+| R2 | `noClasses().that().resideInAPackage("..application..").should().dependOnClassesThat().resideInAPackage("..infrastructure..")` |
+| R3 | `noClasses().that().resideInAPackage("..infrastructure..").should().dependOnClassesThat().resideInAPackage("..presentation..")` |
+| R4 | `classes().that().resideInAPackage("..domain..").and().areInterfaces().should().haveSimpleNameEndingWith("Repository")` |
+| R5 | `noClasses().that().haveSimpleNameEndingWith("RelationalRepository").should().resideOutsideOfPackage("..infrastructure.relational..")` |
+| R6 | `noClasses().that().haveSimpleNameEndingWith("EsRepository").should().resideOutsideOfPackage("..infrastructure.search..")` |
+| R7 | `noMethods().that().areDeclaredInClassesThat().resideInAPackage("..infrastructure.search..").and().haveNameMatching("(save\|delete\|insert\|update\|..)(.*)")` |
+| R8 | `classes().that().haveSimpleNameEndingWith("Controller").should().resideInAPackage("..presentation.web..")` (+ GrpcService, Consumer) |
+| R9 | `noClasses/noMethods().that().resideOutsideOfPackages("..application..", "..config..").should().beAnnotatedWith(Transactional.class)` |
 | R10 | `noFields().should().beAnnotatedWith(Autowired.class)` |
 | R11 | `fields().that().haveRawType("org.slf4j.Logger").should().bePrivate().andShould().beStatic().andShould().beFinal()` |
 | R12 | `fields().that().areDeclaredInClassesThat().areAnnotatedWith(Service.class).should().beFinal()` |
-| R13 | `classes().that().resideInAPackage("..service.command..")` + `..service.result..` + named types → `.should().beRecords()` |
+| R13 | `classes().that().resideInAPackage("..application..command..")` + `..application..result..` + named types → `.should().beRecords()` |
 | R14 | `classes().that().haveSimpleNameEndingWith("Exception").and().doNotHaveSimpleName("BaseException").should().beAssignableTo(BaseException.class)` |
 | R15 | `NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS` (GeneralCodingRules) |
 | R16 | `NO_CLASSES_SHOULD_USE_JAVA_UTIL_LOGGING` + `NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS` |
+| R17 | Custom `ArchCondition`: `@Service` có > 10 public method → build fail (xem ADR-0013) |
 
 ### Exception hierarchy
 
 ```
-BaseException (abstract, RuntimeException)
-  ├── errorCode: String
-  ├── httpStatus: HttpStatus
-  ├── BusinessException  — domain/validation errors (4xx); errorCode safe to expose
-  └── SystemException    — infrastructure failures (500); always include root cause
+BaseException (abstract, RuntimeException)      ← domain/exception/
+  ├── errorCode: String                          ← không có httpStatus — mapping ở GlobalExceptionHandler
+  ├── NotFoundException        → HTTP 404
+  ├── BadRequestException      → HTTP 400
+  ├── ConflictException        → HTTP 409
+  ├── UnprocessableEntityException → HTTP 422
+  └── SystemException          → HTTP 500 (include root cause, không expose detail)
 ```
+
+`GlobalExceptionHandler` trong `presentation/web/` map exception type → HTTP status.
 
 ---
 
@@ -160,14 +168,14 @@ BaseException (abstract, RuntimeException)
 
 | Rule | Kiểm tra |
 |------|---------|
-| R10 | ✅ BaseException, BusinessException, SystemException dùng constructor, không @Autowired |
+| R10 | ✅ Exception classes dùng constructor, không @Autowired |
 | R11 | N/A — chưa có Logger ở STEP-01 |
 | R12 | N/A — chưa có @Service bean |
 | R13 | N/A — chưa có Command/Result |
-| R14 | ✅ BusinessException, SystemException extend BaseException |
+| R14 | ✅ NotFoundException, BadRequestException, ... extend BaseException |
 | R15 | ✅ Không System.out/err trong bất kỳ file nào |
 | R16 | ✅ Không throw Exception/RuntimeException raw |
-| Checkstyle | ✅ Javadoc đầy đủ cho class public (BaseException, Business, System) |
+| Checkstyle | ✅ Javadoc đầy đủ cho class public |
 
 ---
 
@@ -177,9 +185,9 @@ BaseException (abstract, RuntimeException)
 2. `mvn test` → ArchUnit test **PASS** trên codebase skeleton (không có violation với package rỗng).
 3. `mvn verify` → BUILD SUCCESS (Checkstyle / PMD / SpotBugs không báo lỗi HIGH trên skeleton).
 4. File `target/*.jar` được tạo bởi `spring-boot-maven-plugin` (fat JAR executable).
-5. 6 package chính tồn tại: `api`, `service`, `repository`, `persistence`, `common`, `config`.
-6. `ArchitectureRulesTest.java` có đúng 16+ `@ArchTest` fields, cover R1–R16.
-7. `BaseException` là `abstract extends RuntimeException`; `BusinessException` và `SystemException` extend nó.
+5. 5 package chính tồn tại: `presentation`, `application`, `domain`, `infrastructure`, `config`.
+6. `ArchitectureRulesTest.java` có đúng 17+ `@ArchTest` fields, cover R1–R17.
+7. `domain/exception/` có `BaseException` (abstract) + 5 subclass, không import `HttpStatus`.
 8. Không có dependency `docker`, `testcontainers` trong `pom.xml`.
 9. `checkstyle.xml` / `pmd.xml` / `spotbugs-exclude.xml` tồn tại ở root.
 
@@ -191,5 +199,5 @@ BaseException (abstract, RuntimeException)
 - Elasticsearch client `8.14.0` (update lên 9.x khi ES server upgrade)
 - `LazyConnectionDataSourceProxy` placeholder trong `application.yml` comment — implement trong STEP-04
 - `spotless-maven-plugin` chạy `check` ở phase `verify`; dev chạy `mvn spotless:apply` để auto-format
-- `jacoco` coverage gate chỉ áp dụng cho package `service.*` — package khác (config, persistence) ít unit-testable hơn
-- `r5_relational_repository_impl_location` dùng naming convention (`*RelationalRepository`) thay vì interface check để tránh circular dependency lúc compile test
+- `jacoco` coverage gate áp dụng cho package `application.*`
+- R17 dùng custom `ArchCondition` với `JavaModifier.PUBLIC` (không dùng `java.lang.reflect.Modifier`)

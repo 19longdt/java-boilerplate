@@ -23,9 +23,9 @@ Schema ban đầu giống nhau giữa hai DB, nhưng theo thời gian có thể 
 ### Nguyên tắc cốt lõi
 
 **Repository interface trả `Result`, không trả entity:**
-- JPA Entity là **chi tiết nội bộ** của `persistence/` — chỉ tồn tại bên trong impl, không ra ngoài.
-- Service nhận `ProductResult` (record trung tính), không biết entity nào, không biết DB nào.
-- Khi schema MSSQL và PG phân kỳ: chỉ `persistence/` thay đổi — Service không đụng.
+- JPA Entity là **chi tiết nội bộ** của `infrastructure/` — chỉ tồn tại bên trong impl, không ra ngoài.
+- Application service nhận `ProductResult` (record trung tính), không biết entity nào, không biết DB nào.
+- Khi schema MSSQL và PG phân kỳ: chỉ `infrastructure/` thay đổi — application service không đụng.
 
 ---
 
@@ -89,7 +89,7 @@ public class TenantReadWriteRoutingDataSource extends AbstractRoutingDataSource 
 }
 ```
 
-**Cách dùng trong Service:**
+**Cách dùng trong application service:**
 ```java
 // → routes tới primary (write)
 @Transactional
@@ -138,14 +138,14 @@ Khi MSSQL và PG cần schema khác nhau: tách entity package, 2 `EntityManager
 quét đúng entity package của mình. `ProductRelationalRepository` trở thành delegator:
 
 ```
-persistence/relational/
+infrastructure/relational/
   mssql/
     entity/ProductMssqlJpaEntity.java
     ProductMssqlJpaRepository.java      ← Spring Data JPA (nội bộ)
   postgresql/
     entity/ProductPgJpaEntity.java
     ProductPgJpaRepository.java         ← Spring Data JPA (nội bộ)
-  ProductRelationalRepository.java      ← implements ProductRepository (delegator)
+  ProductRelationalRepository.java      ← implements domain/catalog/repository/ProductRepository (delegator)
                                            đọc TenantContext → gọi đúng nội bộ repo
                                            mapping entity → Result nội bộ
   routing/
@@ -168,10 +168,10 @@ primary/secondary datasource của mình.
 
 ### Bất biến (không thay đổi dù giai đoạn nào)
 
-- `ProductRepository` interface nhận Command/primitive, trả Result — không đổi.
-- Service không import bất cứ gì từ `persistence/`.
-- JPA Entity không ra khỏi `persistence/`.
-- `TenantContext` phải set ở mọi entrypoint (REST/gRPC/MQ) và **PHẢI clear sau mỗi request** (tránh leak).
+- `ProductRepository` interface (trong `domain/catalog/repository/`) nhận Command/primitive, trả Result — không đổi.
+- Application service không import bất cứ gì từ `infrastructure/`.
+- JPA Entity không ra khỏi `infrastructure/`.
+- `TenantContext` phải set ở mọi entrypoint (REST/gRPC/MQ) trong tầng `presentation/` và **PHẢI clear sau mỗi request** (tránh leak).
 - Mỗi request chỉ chạm đúng 1 RDBMS — tránh distributed transaction.
 - `@Transactional(readOnly = true)` trên **mọi** method chỉ đọc — không chỉ để routing mà còn tối ưu JPA dirty-checking.
 

@@ -18,7 +18,7 @@
 7. [Class Design & SOLID](#7-class-design--solid)
 8. [Objects vs Data Structures](#8-objects-vs-data-structures)
 9. [Java 21 Features](#9-java-21-features)
-10. [Architecture Rules R1–R16](#10-architecture-rules-r1r16)
+10. [Architecture Rules R1–R17](#10-architecture-rules-r1r17)
 11. [Performance & Concurrency](#11-performance--concurrency)
 12. [Database Performance](#12-database-performance)
 13. [Fault Tolerance & Circuit Breaker](#13-fault-tolerance--circuit-breaker)
@@ -34,7 +34,7 @@
 
 | Phần tử | Convention | Ví dụ |
 |---------|-----------|-------|
-| Package | `lowercase.dot` | `com.company.boilerplate.service.catalog` |
+| Package | `lowercase.dot` | `com.company.boilerplate.application.catalog` |
 | Class / Interface | `PascalCase` — danh từ | `ProductCatalogService`, `ProductRepository` |
 | Method | `camelCase` — động từ | `createProduct()`, `findById()` |
 | Variable | `camelCase` | `productResult`, `tenantId` |
@@ -313,29 +313,32 @@ import com.company.boilerplate.common.exception.BusinessException;  // 4. projec
 
 ### 5.1 Cây exception
 
+Exception hierarchy nằm trong `domain/exception/` — **thuần Java, không import Spring, không mang `HttpStatus`**.
+`HttpStatus` mapping tập trung tại `GlobalExceptionHandler` trong `presentation/web/`.
+
 ```
-BaseException (RuntimeException)
-├── BusinessException    — lỗi nghiệp vụ; client hiểu và xử lý được
-│   ├── errorCode        — "PRODUCT_NOT_FOUND", "INVALID_LIFECYCLE_TRANSITION"
-│   ├── message          — human-readable cho client
-│   └── httpStatus       — 400, 404, 409, 422, ...
-│
-└── SystemException      — lỗi hạ tầng; client chỉ biết "có lỗi"
-    ├── errorCode        — "DB_CONNECTION_FAILED", "ES_SEARCH_FAILED"
-    ├── message          — cho developer log (không expose client)
-    ├── httpStatus       — 500
-    └── cause            — original exception
+BaseException (RuntimeException)         ← domain/exception/
+├── NotFoundException       (→ 404)      — entity không tồn tại
+├── BadRequestException     (→ 400)      — input sai format/value
+├── ConflictException       (→ 409)      — vi phạm uniqueness / state conflict
+├── UnprocessableEntityException (→ 422) — input hợp lệ nhưng vi phạm business rule
+└── SystemException         (→ 500)      — lỗi hạ tầng; không expose detail cho client
+    └── cause               — original exception
 ```
+
+Mỗi exception mang `errorCode` (string, ví dụ `"PRODUCT_NOT_FOUND"`) và `message`.
+`HttpStatus` **KHÔNG** nằm trong domain exception — `GlobalExceptionHandler` map `type → status`.
 
 ### 5.2 Quy tắc xử lý
 
 **Throw sớm, catch muộn:** validate ở boundary (Controller/Consumer), xử lý tập trung ở `@RestControllerAdvice`.
 
 ```java
-// GOOD — throw sớm
+// GOOD — throw sớm (NotFoundException nằm trong domain/exception/)
 public ProductResult getById(int id) {
     return productRepository.findById(id)
-        .orElseThrow(() -> new ProductNotFoundException(id));
+        .orElseThrow(() -> new NotFoundException("PRODUCT_NOT_FOUND",
+            "Sản phẩm id=" + id + " không tồn tại"));
 }
 
 // BAD — catch chung, nuốt exception
@@ -351,7 +354,7 @@ try {
 - Cấm nuốt exception (catch mà không throw lại hoặc không log)
 - Cấm return `null` — dùng `Optional<T>` cho query có thể không có kết quả
 - Cấm dùng exception cho flow control (dùng `if/else`)
-- Cấm throw `RuntimeException` raw — dùng `BusinessException`/`SystemException` — **ArchUnit R16**
+- Cấm throw `RuntimeException` raw — dùng subclass của `BaseException` (NotFoundException, BadRequestException, v.v.) — **ArchUnit R16**
 
 ### 5.3 Format error response chuẩn (RFC 7807)
 
@@ -442,8 +445,8 @@ Mỗi class có **một và chỉ một lý do để thay đổi**:
 
 ### 7.2 Open/Closed (OCP)
 
-Thêm kênh input mới (gRPC → WebSocket) = thêm class trong `api/`, **không sửa** `service/`.
-Thêm datasource mới = thêm impl trong `persistence/`, **không sửa** `service/`.
+Thêm kênh input mới (gRPC → WebSocket) = thêm class trong `presentation/`, **không sửa** `application/`.
+Thêm datasource mới = thêm impl trong `infrastructure/`, **không sửa** `application/`.
 
 ### 7.3 Dependency Inversion (DI) + Constructor Injection
 
@@ -482,6 +485,37 @@ public class ProductCatalogService {
 Nếu một nhóm method chỉ dùng một nhóm field → tín hiệu tách class.
 Ví dụ: `ProductCatalogService` phình to → tách `ProductImportService`, `ProductRelationshipService`.
 
+### 7.6 Ngưỡng tách Service (xem ADR-0013)
+
+> **Số lượng method là tín hiệu phụ. Tiêu chí chính là SRP: một lý do để thay đổi.**
+> Khi service phức tạp → **tách service**, KHÔNG thêm interface (thêm interface không giải quyết complexity).
+
+| Tín hiệu | Ngưỡng | Hành động | Enforce |
+|----------|--------|-----------|---------|
+| Public method / `@Service` | > 10 | Review SRP — hỏi: "service đang lo bao nhiêu việc?" | ArchUnit R17 (warn) |
+| Tất cả method (public + private) / class | > 25 | **Build FAIL** | PMD `TooManyMethods` |
+| Repository/dependency inject | > 2 | Tín hiệu mạnh — tách theo cụm trách nhiệm | Code review |
+| Field / class | > 15 | **Build FAIL** | PMD `TooManyFields` |
+
+**Cách tách đúng:**
+
+```
+// KHÔNG làm: thêm interface để "gọn" — god-interface không giải quyết gì
+public interface ProductService { /* 20 method signatures */ }     // SAI
+public class ProductServiceImpl implements ProductService { ... }  // SAI
+
+// ĐÚNG: tách theo cụm trách nhiệm (SRP)
+ProductCatalogService       — CRUD + lifecycle + clone + merge
+ProductImportService        — bulk import, dry-run, session tracking
+ProductRelationshipService  — quan hệ, bundle, pricing mode
+```
+
+**Ví dụ SPLIT SIGNAL comment trong code:**
+```java
+// SPLIT SIGNAL: nếu import cần media/promotions, tách ProductCloningService
+// SPLIT SIGNAL: nếu merge chạm inventory/orders, tách ProductMergeService với saga logic
+```
+
 ---
 
 ## 8. Objects vs Data Structures
@@ -492,13 +526,15 @@ Ví dụ: `ProductCatalogService` phình to → tách `ProductImportService`, `P
 
 | Loại | Package | Đặc điểm | Ví dụ |
 |------|---------|----------|-------|
-| Request DTO | `api/web/dto/` | Input REST. `record`. Không share giữa kênh | `ProductCreateRequest` |
-| Response DTO | `api/web/dto/` | Output REST. `record` | `ProductResponse` |
-| MQ Event DTO | `api/messaging/dto/` | Schema event. `record` | `ProductCreatedEvent` |
-| Command | `service/command/` | Input Service — mọi kênh map về đây. `record` | `CreateProductCommand` |
-| Result | `service/result/` | Output Service. `record` | `ProductResult` |
-| JPA Entity | `persistence/relational/entity/` | Ánh xạ DB. `@Entity`. Không ra ngoài `persistence/` | `ProductJpaEntity` |
-| ES Document | `persistence/search/document/` | Ánh xạ ES. Read-only | `ProductDocument` |
+| Request DTO | `presentation/web/dto/` | Input REST. `record`. Không share giữa kênh | `ProductCreateRequest` |
+| Response DTO | `presentation/web/dto/` | Output REST. `record` | `ProductResponse` |
+| MQ Event DTO | `presentation/messaging/dto/` | Schema event. `record` | `ProductCreatedEvent` |
+| Command | `application/{context}/command/` | Input application service — mọi kênh map về đây. `record` | `CreateProductCommand` |
+| Result | `application/{context}/result/` | Output application service. `record` | `ProductDetailResult` |
+| Domain Model | `domain/{context}/model/` | Enum, sealed interface thuộc domain. Thuần Java | `LifecycleState`, `RelationshipType` |
+| Domain Exception | `domain/exception/` | Extend `BaseException`. Không mang `HttpStatus` | `NotFoundException`, `ConflictException` |
+| JPA Entity | `infrastructure/relational/entity/` | Ánh xạ DB. `@Entity`. Không ra ngoài `infrastructure/` | `ProductJpaEntity` |
+| ES Document | `infrastructure/search/document/` | Ánh xạ ES. Read-only | `ProductDocument` |
 
 ### 8.2 Record cho Command/Query/Result (Java 21)
 
@@ -525,9 +561,9 @@ public record ProductResult(
 ```
 
 **Quy tắc ranh giới:**
-- Service chỉ thấy `Command` (input), `Result` (output), `ProductRepository` interface
-- Controller/GrpcService/Consumer không import gì từ `persistence/`
-- JPA Entity không bao giờ ra khỏi `persistence/relational/`
+- Application service chỉ thấy `Command` (input), `Result` (output), repository interface trong `domain/`
+- Controller/GrpcService/Consumer không import gì từ `infrastructure/`
+- JPA Entity không bao giờ ra khỏi `infrastructure/relational/`
 
 ---
 
@@ -605,18 +641,18 @@ Virtual threads phù hợp I/O-bound (gọi DB, ES, external API). CPU-bound v�
 
 ---
 
-## 10. Architecture Rules R1–R16
+## 10. Architecture Rules R1–R17
 
 > **Enforce:** ArchUnit test trong `src/test/java/.../arch/ArchitectureRulesTest.java`
 > Vi phạm bất kỳ rule nào → **build fail** trong CI.
 
-### Ranh giới Input → Service → Persistence
+### Dependency Rule — presentation → application → domain ← infrastructure
 
 | Rule | Mô tả | ArchUnit test |
 |------|-------|--------------|
-| **R1** | `api.*` CẤM truy cập `repository` hoặc `persistence` trực tiếp | `noClasses().that().resideInPackage("..api..")` `.should().accessClassesThat().resideInPackage("..persistence..")` |
-| **R2** | `service.*` CẤM import implementation persistence | `noClasses().that().resideInPackage("..service..")` `.should().accessClassesThat().resideInPackage("..persistence..")` |
-| **R3** | `persistence.*` CẤM phụ thuộc `api.*` | `noClasses().that().resideInPackage("..persistence..")` `.should().accessClassesThat().resideInPackage("..api..")` |
+| **R1** | `presentation.*` CẤM truy cập `domain` hoặc `infrastructure` trực tiếp — phải đi qua `application` | `noClasses().that().resideInPackage("..presentation..")` `.should().accessClassesThat().resideInPackage("..infrastructure..")` |
+| **R2** | `application.*` CẤM import implementation infrastructure | `noClasses().that().resideInPackage("..application..")` `.should().accessClassesThat().resideInPackage("..infrastructure..")` |
+| **R3** | `infrastructure.*` CẤM phụ thuộc `presentation.*` | `noClasses().that().resideInPackage("..infrastructure..")` `.should().accessClassesThat().resideInPackage("..presentation..")` |
 
 **Tại sao R1–R3 quan trọng?** Đây là ranh giới giúp swap kênh input và swap persistence độc lập nhau.
 Nếu Controller gọi thẳng entity, thay DB sẽ phá vỡ Controller.
@@ -625,10 +661,10 @@ Nếu Controller gọi thẳng entity, thay DB sẽ phá vỡ Controller.
 
 | Rule | Mô tả |
 |------|-------|
-| **R4** | Interface trong `repository` phải kết thúc `Repository`; chỉ định nghĩa ở package `repository.*` |
-| **R5** | Class implement `ProductRepository` chỉ được nằm trong `persistence.relational` |
-| **R6** | Class implement `ProductSearchRepository` chỉ được nằm trong `persistence.search` |
-| **R7** | `persistence.search` là **read-only** — CẤM method `save/delete/update/insert/create/modify/index` |
+| **R4** | Interface repository phải kết thúc `Repository`; chỉ định nghĩa ở package `domain.*` |
+| **R5** | Class implement `ProductRepository` chỉ được nằm trong `infrastructure.relational` |
+| **R6** | Class implement `ProductSearchRepository` chỉ được nằm trong `infrastructure.search` |
+| **R7** | `infrastructure.search` là **read-only** — CẤM method `save/delete/update/insert/create/modify/index` |
 
 **Tại sao R7?** ES được CDC ngoài đồng bộ — service viết ES sẽ gây dual-write, vỡ consistency.
 
@@ -637,7 +673,7 @@ Nếu Controller gọi thẳng entity, thay DB sẽ phá vỡ Controller.
 | Rule | Mô tả |
 |------|-------|
 | **R8** | Controller kết thúc `Controller`, gRPC kết thúc `GrpcService`, consumer kết thúc `Consumer` |
-| **R9** | `@Transactional` chỉ xuất hiện ở tầng `service` |
+| **R9** | `@Transactional` chỉ xuất hiện ở tầng `application` (không ở `presentation`/`infrastructure`) |
 
 ### Coding rules structural
 
@@ -650,6 +686,7 @@ Nếu Controller gọi thẳng entity, thay DB sẽ phá vỡ Controller.
 | **R14** | Class tên kết thúc `Exception` phải kế thừa `BaseException` | ArchUnit |
 | **R15** | Cấm `System.out`, `System.err`, `printStackTrace()` | ArchUnit `NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS` |
 | **R16** | Cấm `java.util.logging`; cấm throw `Exception`/`RuntimeException` chung | ArchUnit `NO_CLASSES_SHOULD_USE_JAVA_UTIL_LOGGING` + `NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS` |
+| **R17** | `@Service` có > 10 public method → **build fail** (SRP guard — xem §7.6, ADR-0013) | ArchUnit custom condition |
 
 ---
 
@@ -745,7 +782,7 @@ TimeLimiter (ngoài) → CircuitBreaker → Retry (trong)
 ### 13.2 Vị trí đặt annotation — outbound adapter, KHÔNG Service
 
 ```java
-// ĐÚNG — đặt trên class trong common/client/
+// ĐÚNG — đặt trên class trong application/client/
 @Component
 public class ExternalPricingClient {
 
@@ -852,7 +889,7 @@ management.health.circuitbreakers.enabled: true
 
 ### 13.7 Checklist
 
-- [ ] Annotation đặt trên **outbound adapter** (`common/client/`), KHÔNG trên Service
+- [ ] Annotation đặt trên **outbound adapter** (`application/client/`), KHÔNG trên application service
 - [ ] Method return `CompletableFuture<T>`
 - [ ] Mỗi external service có **instance config riêng**
 - [ ] `ignore-exceptions` chứa `BusinessException`
@@ -886,9 +923,9 @@ management.health.circuitbreakers.enabled: true
 - [ ] Logger là `private static final`
 
 **Architecture:**
-- [ ] `api.*` không import `persistence.*`
-- [ ] `service.*` không import `persistence.*`
-- [ ] `@Transactional` chỉ ở tầng service
+- [ ] `presentation.*` không import `infrastructure.*`
+- [ ] `application.*` không import `infrastructure.*`
+- [ ] `@Transactional` chỉ ở tầng `application`
 - [ ] Không `@Autowired` field — constructor injection
 - [ ] Field trong `@Service` là `final`
 - [ ] Command/Query/Result/Request/Response/Event là `record`
@@ -903,7 +940,7 @@ management.health.circuitbreakers.enabled: true
 - [ ] Association mặc định `LAZY`; fetch join khi cần
 
 **Test & Build:**
-- [ ] `mvn test` PASS — unit test + ArchUnit R1–R16 PASS
+- [ ] `mvn test` PASS — unit test + ArchUnit R1–R17 PASS
 - [ ] Coverage ≥ 80% (JaCoCo gate)
 - [ ] `mvn spotless:check` + `mvn checkstyle:check` PASS
 - [ ] Javadoc có mặt cho mọi class/method public
@@ -918,6 +955,6 @@ management.health.circuitbreakers.enabled: true
 | [`docs/rules/performance.md`](rules/performance.md) | Chi tiết Performance & Concurrency (9 mục) |
 | [`docs/rules/database-performance.md`](rules/database-performance.md) | Chi tiết DB Performance (5 mục) |
 | [`docs/rules/fault-tolerance.md`](rules/fault-tolerance.md) | Chi tiết Circuit Breaker & Fault Tolerance (8 mục) |
-| [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) | Kiến trúc Layered + ADR index |
-| `docs/ADR/` | Architecture Decision Records (0001–0012) — source of truth |
+| [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) | Clean Architecture có chọn lọc + ADR index |
+| `docs/ADR/` | Architecture Decision Records (0001–0013) — source of truth |
 | `CONTRIBUTING.md` | Definition of Done + PR template |
