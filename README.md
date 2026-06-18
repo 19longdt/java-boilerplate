@@ -156,7 +156,7 @@ Implement lại interface trong `domain/{module}/repository/`, đăng ký bean m
 Application service không biết DB thay đổi.
 
 Routing multi-tenant tự động theo `TenantContext` —
-xem [ADR-0002](docs/ADR/0002-multi-datasource-routing-tenant.md).
+xem [ADR-0201](docs/ADR/0201-multi-datasource-routing.md).
 
 ---
 
@@ -186,7 +186,7 @@ mvn verify -P integration-test   # CircuitBreakerIT luôn chạy (WireMock in-pr
 ```
 
 Integration tests dùng shared test instances — không dùng Testcontainers
-(xem [ADR-0010](docs/ADR/0010-integration-test-shared-instances.md)).
+(xem [ADR-0501](docs/ADR/0501-integration-test.md)).
 
 ---
 

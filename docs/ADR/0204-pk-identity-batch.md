@@ -1,4 +1,4 @@
-# ADR-0007: Giữ PK `int identity`, bulk insert qua JDBC native
+# ADR-0204: Giữ PK `int identity`, bulk insert qua JDBC native
 
 - Status: Accepted
 - Date: 2026-06-15

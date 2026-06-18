@@ -1,4 +1,4 @@
-# ADR-0005: Dynamic input (REST/gRPC/MQ) + idempotency bắt buộc cho MQ
+# ADR-0301: Dynamic input (REST/gRPC/MQ) + idempotency bắt buộc cho MQ
 
 - Status: Accepted
 - Date: 2026-06-15

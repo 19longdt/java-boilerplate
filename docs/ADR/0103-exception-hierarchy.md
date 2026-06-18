@@ -1,4 +1,4 @@
-# ADR-0014: Exception hierarchy theo HTTP status — sống ở domain, không mang HttpStatus
+# ADR-0103: Exception hierarchy theo HTTP status — sống ở domain, không mang HttpStatus
 
 - Status: Accepted
 - Date: 2026-06-16
@@ -6,7 +6,7 @@
 
 ## Context
 
-ADR-0001 ban đầu đặt `BaseException`, `BusinessException`, `SystemException` ở `common/exception/`
+ADR-0101 ban đầu đặt `BaseException`, `BusinessException`, `SystemException` ở `common/exception/`
 và các domain exception cụ thể (ProductNotFoundException, GroupCyclicReferenceException, ...) cũng ở
 `common/exception/`. Phát sinh hai vấn đề khi review:
 
@@ -119,5 +119,5 @@ Frontend có thể handle hai trường hợp với UX khác nhau. `errorCode` v
 
 ## Liên quan
 
-- ADR-0001 (Clean Architecture — cập nhật package structure: domain/exception/ thay common/exception/)
-- ADR-0011 (ArchUnit R14 — update path BaseException sang domain.exception)
+- ADR-0101 (Clean Architecture — cập nhật package structure: domain/exception/ thay common/exception/)
+- ADR-0502 (ArchUnit R14 — update path BaseException sang domain.exception)

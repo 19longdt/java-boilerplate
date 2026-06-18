@@ -1,4 +1,4 @@
-# ADR-0004: Elasticsearch read-only, đồng bộ qua CDC pipeline ngoài
+# ADR-0203: Elasticsearch read-only, đồng bộ qua CDC pipeline ngoài
 
 - Status: Accepted
 - Date: 2026-06-15
@@ -6,7 +6,7 @@
 
 ## Context
 
-Search đọc từ Elasticsearch (ADR-0003). Câu hỏi: ai ghi/đồng bộ dữ liệu SQL → ES?
+Search đọc từ Elasticsearch (ADR-0202). Câu hỏi: ai ghi/đồng bộ dữ liệu SQL → ES?
 Nếu service tự "ghi SQL xong gọi ES ngay" (dual-write) thì khi ES fail sau khi SQL đã commit → dữ liệu lệch
 vĩnh viễn. Đây là cái bẫy kinh điển.
 

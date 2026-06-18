@@ -1,4 +1,4 @@
-# ADR-0003: Tách repository — write (RDBMS) vs search (Elasticsearch)
+# ADR-0202: Tách repository — write (RDBMS) vs search (Elasticsearch)
 
 - Status: Accepted
 - Date: 2026-06-15
@@ -16,7 +16,7 @@ Tách thành **hai interface** trong domain layer (`domain/*/repository/`), đâ
 - `ProductRepository` — write + read-by-id, nằm tại `domain/catalog/repository/`, hiện thực trong `infrastructure.relational`.
 - `ProductSearchRepository` — search/filter, **read-only**, nằm tại `domain/search/repository/`, hiện thực trong `infrastructure.search`.
 
-Ràng buộc enforce bằng ArchUnit (ADR-0011):
+Ràng buộc enforce bằng ArchUnit (ADR-0502):
 - R4: Interface repository chỉ định nghĩa ở `domain.*`
 - R5: Class hiện thực `ProductRepository` chỉ nằm trong `infrastructure.relational`
 - R6: Class hiện thực `ProductSearchRepository` chỉ nằm trong `infrastructure.search`
@@ -30,7 +30,7 @@ Ràng buộc enforce bằng ArchUnit (ADR-0011):
 - Repository interface nằm trong `domain/` — application service chỉ phụ thuộc domain, không biết infrastructure.
 
 **Tiêu cực:**
-- Có hai đường đọc (read-by-id từ SQL, search từ ES) → cần hiểu dữ liệu ES là eventual consistent (ADR-0004).
+- Có hai đường đọc (read-by-id từ SQL, search từ ES) → cần hiểu dữ liệu ES là eventual consistent (ADR-0203).
 
 ## Alternatives considered
 

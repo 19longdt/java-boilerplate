@@ -1,4 +1,4 @@
-# ADR-0001: Clean Architecture có chọn lọc — presentation / application / domain / infrastructure
+# ADR-0101: Clean Architecture có chọn lọc — presentation / application / domain / infrastructure
 
 - Status: Accepted
 - Date: 2026-06-16
@@ -138,7 +138,7 @@ domain/catalog/model/ProductStatus.java        ← business enum của catalog (
 ### Quyết định có chọn lọc — KHÔNG thêm
 
 **KHÔNG tạo Use Case interface** (input port): application service viết concrete class.
-Lý do: service chỉ có 1 implementation, Spring CGLIB proxy concrete class tốt, tránh ceremony — xem ADR-0013.
+Lý do: service chỉ có 1 implementation, Spring CGLIB proxy concrete class tốt, tránh ceremony — xem ADR-0102.
 
 ### Chỉ trừu tượng hóa tại 2 biên thật sự cần thiết
 
@@ -158,19 +158,19 @@ Lý do: service chỉ có 1 implementation, Spring CGLIB proxy concrete class t�
 **Tiêu cực / rủi ro:**
 - Dev quen "Layered" cần làm quen với tên `domain/`, `infrastructure/`, `presentation/`
 - Không `catch` theo domain exception type cụ thể — phải dùng `errorCode` để phân biệt case trong cùng HTTP status
-- Service có thể phình to nếu logic phức tạp → khuyến nghị tách class (ADR-0013, CODING_RULES §7.6)
+- Service có thể phình to nếu logic phức tạp → khuyến nghị tách class (ADR-0102, CODING_RULES §7.6)
 
-**Giảm thiểu:** Dependency Rule enforce bằng ArchUnit (ADR-0011). Service split enforce bằng R17.
+**Giảm thiểu:** Dependency Rule enforce bằng ArchUnit (ADR-0502). Service split enforce bằng R17.
 
 ## Alternatives considered
 
-- **DDD/Hexagonal thuần (thêm Use Case interface)**: loại — ceremony không lợi ích cho codebase 1-impl (xem ADR-0013)
+- **DDD/Hexagonal thuần (thêm Use Case interface)**: loại — ceremony không lợi ích cho codebase 1-impl (xem ADR-0102)
 - **Layered cổ điển**: loại — không có layer rõ ràng cho domain exception/model, confuse adapter grouping
 - **Đổi tên nửa vời** (giữ `service/`, `api/`, chỉ fix exception placement): loại — vẫn mơ hồ
 
 ## Liên quan
 
-- ADR-0003 (tách write/search repository — vẫn áp dụng, đổi path: domain/*/repository)
-- ADR-0011 (ArchUnit rules — R14 update path BaseException sang domain.exception)
-- ADR-0013 (không dùng Use Case interface — quyết định giữ nguyên)
-- ADR-0014 (exception hierarchy theo HTTP status — chi tiết thiết kế và lý do tách HttpStatus)
+- ADR-0202 (tách write/search repository — vẫn áp dụng, đổi path: domain/*/repository)
+- ADR-0502 (ArchUnit rules — R14 update path BaseException sang domain.exception)
+- ADR-0102 (không dùng Use Case interface — quyết định giữ nguyên)
+- ADR-0103 (exception hierarchy theo HTTP status — chi tiết thiết kế và lý do tách HttpStatus)

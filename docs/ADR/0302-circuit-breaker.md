@@ -1,4 +1,4 @@
-# ADR-0012: Circuit Breaker cho outbound REST bằng Resilience4j
+# ADR-0302: Circuit Breaker cho outbound REST bằng Resilience4j
 
 - Status: Accepted
 - Date: 2026-06-15
@@ -144,7 +144,7 @@ Metric quan trọng: `resilience4j_circuitbreaker_state`, `resilience4j_circuitb
 
 - **Inbound REST** (Controller nhận request từ client): circuit breaker không phù hợp — dùng rate limiting, timeout, bulkhead.
 - **Database call**: HikariCP pool + statement timeout đã đủ; circuit breaker cho DB phức tạp hơn lợi ích.
-- **Kafka consume**: MQ đã có retry/DLQ built-in (ADR-0005); circuit breaker không cần.
+- **Kafka consume**: MQ đã có retry/DLQ built-in (ADR-0301); circuit breaker không cần.
 - **Internal method call** trong cùng service: không có mạng → không cần.
 
 Circuit breaker **chỉ áp dụng cho outbound network call** sang external service qua HTTP/REST.

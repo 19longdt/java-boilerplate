@@ -3,7 +3,7 @@
 > Áp dụng cho **outbound HTTP call** đến external service.
 > **Không áp dụng** cho: inbound REST, DB call (HikariCP đủ), Kafka consumer (có DLQ riêng).
 > Mọi ví dụ minh họa bằng `ExternalPricingClient` từ template.
-> Xem thêm: [ADR-0012](../ADR/0012-circuit-breaker-rest-resilience4j.md)
+> Xem thêm: [ADR-0302](../ADR/0302-circuit-breaker.md)
 
 ---
 

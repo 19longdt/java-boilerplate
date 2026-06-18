@@ -1,4 +1,4 @@
-# ADR-0013: Application service viết concrete, không tách interface/impl; xử lý phức tạp bằng tách service
+# ADR-0102: Application service viết concrete, không tách interface/impl; xử lý phức tạp bằng tách service
 
 - Status: Accepted
 - Date: 2026-06-16
@@ -6,7 +6,7 @@
 
 ## Context
 
-ADR-0001 đã chốt Clean Architecture có chọn lọc và **chỉ** trừu tượng hóa (interface + nhiều impl) tại 2 ranh giới:
+ADR-0101 đã chốt Clean Architecture có chọn lọc và **chỉ** trừu tượng hóa (interface + nhiều impl) tại 2 ranh giới:
 Input (presentation) và Output (domain repository ← infrastructure). Phát sinh câu hỏi lặp lại khi onboard:
 *"Application service nên viết thành cặp `XxxService` (interface) + `XxxServiceImpl` (impl) cho chuẩn không?
 Với module phức tạp, một service cung cấp rất nhiều function thì có nên tách interface không?"*
@@ -66,10 +66,10 @@ theo nhu cầu client (ví dụ `ProductReader` / `ProductWriter`), KHÔNG để
 - **Thêm interface khi service "đủ lớn":** loại — ngưỡng mơ hồ, và sai hướng: lớn thì tách service,
   không phải bọc interface.
 - **Thêm Use Case interface (`application/port/in/`):** loại — ceremony không có lợi khi 1 impl.
-  Clean Architecture có chọn lọc (ADR-0001) đã quyết định bỏ Use Case interface.
+  Clean Architecture có chọn lọc (ADR-0101) đã quyết định bỏ Use Case interface.
 
 ## Liên quan
 
-- ADR-0001 (Clean Architecture có chọn lọc — chỉ abstraction tại domain repository)
-- ADR-0003 (tách Repository write/search — ví dụ trigger #1 chính đáng cho interface)
-- ADR-0011 (enforce bằng ArchUnit R17 + code review)
+- ADR-0101 (Clean Architecture có chọn lọc — chỉ abstraction tại domain repository)
+- ADR-0202 (tách Repository write/search — ví dụ trigger #1 chính đáng cho interface)
+- ADR-0502 (enforce bằng ArchUnit R17 + code review)

@@ -1,21 +1,47 @@
 # Architecture Decision Records (ADR)
 
-This directory records the important architecture decisions for the Java boilerplate.
+Ghi lại các quyết định kiến trúc quan trọng của Java Boilerplate.
 
-Format: Nygard-style (`Context -> Decision -> Consequences -> Alternatives`).
+Format: Nygard-style (`Context → Decision → Consequences → Alternatives`).
 
-| ADR | Decision | Status |
-|-----|----------|--------|
-| [0001](0001-kien-truc-layered-ranh-gioi-linh-hoat.md) | Layered architecture with selective Clean Architecture boundaries | Accepted |
-| [0002](0002-multi-datasource-routing-tenant.md) | Multi-datasource MSSQL + PostgreSQL routing by tenant | Accepted |
-| [0003](0003-tach-repository-write-search.md) | Split write repository and search repository | Accepted |
-| [0004](0004-elasticsearch-readonly-cdc-ngoai.md) | Elasticsearch is read-only and fed by external CDC | Accepted |
-| [0005](0005-dynamic-input-idempotency.md) | Dynamic input adapters and idempotency for MQ | Accepted |
-| [0006](0006-redis-cache-key-theo-tenant.md) | Tenant-aware Redis cache keys | Accepted |
-| [0007](0007-pk-identity-va-batch-insert.md) | Keep identity PKs and use JDBC/native for batch insert | Accepted |
-| [0008](0008-observability-logstash-elastic-apm.md) | Logstash + Elastic APM as default observability stack | Accepted |
-| [0010](0010-integration-test-shared-instances.md) | Integration tests use shared instances, not Testcontainers | Accepted |
-| [0011](0011-enforce-rule-bang-archunit.md) | Enforce architecture and coding rules with ArchUnit/tooling | Accepted |
-| [0012](0012-circuit-breaker-rest-resilience4j.md) | Circuit breaker for outbound REST via Resilience4j | Accepted |
-| [0013](0013-service-khong-interface-impl.md) | Application services stay concrete, not interface/impl pairs | Accepted |
-| [0014](0014-exception-hierarchy-domain-layer.md) | Exception hierarchy lives in domain layer | Accepted |
+Số ADR được tổ chức theo nhóm: `01xx` Kiến trúc · `02xx` Persistence · `03xx` Input & Reliability · `04xx` Cross-cutting · `05xx` Quality.
+
+---
+
+## Kiến trúc tổng thể
+
+| ADR | Quyết định | Status |
+|-----|-----------|--------|
+| [0101](0101-clean-architecture.md) | Clean Architecture có chọn lọc — 4 layer, không Use Case interface | Accepted |
+| [0102](0102-service-concrete.md) | Application service viết concrete, không tách interface/impl | Accepted |
+| [0103](0103-exception-hierarchy.md) | Exception hierarchy theo HTTP status, sống ở domain layer | Accepted |
+
+## Persistence
+
+| ADR | Quyết định | Status |
+|-----|-----------|--------|
+| [0201](0201-multi-datasource-routing.md) | Multi-datasource MSSQL + PostgreSQL routing theo tenant | Accepted |
+| [0202](0202-tach-write-search.md) | Tách write repository (RDBMS) và search repository (ES) | Accepted |
+| [0203](0203-elasticsearch-readonly.md) | Elasticsearch read-only, sync qua CDC pipeline bên ngoài | Accepted |
+| [0204](0204-pk-identity-batch.md) | Giữ identity PK, dùng JDBC native cho batch insert | Accepted |
+
+## Input Channels & Reliability
+
+| ADR | Quyết định | Status |
+|-----|-----------|--------|
+| [0301](0301-dynamic-input-idempotency.md) | Dynamic input adapters (REST/gRPC/MQ) + idempotency cho Kafka | Accepted |
+| [0302](0302-circuit-breaker.md) | Circuit breaker cho outbound REST qua Resilience4j | Accepted |
+
+## Cross-cutting Infrastructure
+
+| ADR | Quyết định | Status |
+|-----|-----------|--------|
+| [0401](0401-redis-cache-tenant.md) | Redis cache key có prefix tenant, tránh data leak | Accepted |
+| [0402](0402-observability.md) | Logstash JSON log + Elastic APM làm observability stack mặc định | Accepted |
+
+## Quality & Testing
+
+| ADR | Quyết định | Status |
+|-----|-----------|--------|
+| [0501](0501-integration-test.md) | Integration test dùng shared instances, không dùng Testcontainers | Accepted |
+| [0502](0502-archunit-enforce.md) | Enforce kiến trúc và coding rules bằng ArchUnit + Checkstyle/PMD/SpotBugs | Accepted |

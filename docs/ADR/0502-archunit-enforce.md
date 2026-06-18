@@ -1,4 +1,4 @@
-# ADR-0011: Enforce ranh giới kiến trúc và coding rules bằng ArchUnit (R1–R17) + Checkstyle/PMD/SpotBugs
+# ADR-0502: Enforce ranh giới kiến trúc và coding rules bằng ArchUnit (R1–R18) + Checkstyle/PMD/SpotBugs
 
 - Status: Accepted
 - Date: 2026-06-15
@@ -6,7 +6,7 @@
 
 ## Context
 
-Clean Architecture có chọn lọc (ADR-0001) chỉ có giá trị scale nếu các ranh giới presentation/application/domain/infrastructure được giữ vững theo
+Clean Architecture có chọn lọc (ADR-0101) chỉ có giá trị scale nếu các ranh giới presentation/application/domain/infrastructure được giữ vững theo
 thời gian. Song song đó, coding convention (`CODING_RULES.md`) cũng cần cơ chế tự động để không bị xói mòn
 khi team đông và dự án lớn. Convention bằng văn bản dễ bị vi phạm nếu chỉ dựa vào code review.
 
@@ -54,7 +54,9 @@ Mỗi rule dưới đây phải có **một ArchUnit test cụ thể**. R15–R1
 - R16. Cấm dùng `java.util.logging`; cấm throw `Exception`/`RuntimeException` chung — dùng exception trong `domain/exception/` (`NotFoundException`, `BadRequestException`, `SystemException`, ...).
   *(Dùng `GeneralCodingRules.NO_CLASSES_SHOULD_USE_JAVA_UTIL_LOGGING` + `NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS`)*
 - R17. `@Service` có > 10 public method → build fail. SRP guard: nhiều public method là tín hiệu service đang lo quá nhiều
-  việc → tách service (xem ADR-0013). Custom `ArchCondition` dùng `JavaModifier.PUBLIC`.
+  việc → tách service (xem ADR-0102). Custom `ArchCondition` dùng `JavaModifier.PUBLIC`.
+- R18. Mọi REST endpoint public có HTTP mapping annotation phải có `@Operation` để OpenAPI không bị bỏ sót
+  (xem ADR-0016).
 
 ---
 
@@ -123,7 +125,7 @@ SpotBugs chạy chậm (~30s/module) — trong CI có thể tách job riêng son
 | Loại rule | Công cụ |
 |---|---|
 | Ranh giới package, dependency hướng | ArchUnit R1–R9 |
-| Coding convention structural (annotation, modifier, hierarchy) | ArchUnit R10–R17 |
+| Coding convention structural (annotation, modifier, hierarchy) | ArchUnit R10–R18 |
 | Javadoc presence, method length, naming format, magic number | Checkstyle |
 | Complexity, copy-paste, generic exception, null assignment | PMD |
 | Bug pattern, null dereference, resource leak, security | SpotBugs |
@@ -144,8 +146,8 @@ SpotBugs chạy chậm (~30s/module) — trong CI có thể tách job riêng son
 ## Consequences
 
 **Tích cực:**
-- R1–R17 + Checkstyle/PMD/SpotBugs tạo thành bộ guard đầy đủ: kiến trúc, coding convention, format, bug pattern.
-- Vi phạm bị chặn ngay tại CI — không trôi vào codebase; ADR-0001/0003 không bị xói mòn theo thời gian.
+- R1–R18 + Checkstyle/PMD/SpotBugs tạo thành bộ guard đầy đủ: kiến trúc, coding convention, format, bug pattern.
+- Vi phạm bị chặn ngay tại CI — không trôi vào codebase; ADR-0101/0202 không bị xói mòn theo thời gian.
 - Javadoc bắt buộc → doc tự động qua IDE và CI artifact.
 - Onboarding nhanh hơn: dev mới biết ngay convention qua feedback CI.
 

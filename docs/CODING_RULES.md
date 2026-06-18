@@ -1,4 +1,4 @@
-# CODING_RULES.md
+﻿# CODING_RULES.md
 
 > Tài liệu này là quy ước coding BẮT BUỘC cho mọi dev khi làm việc với boilerplate.
 > Mỗi rule ghi rõ **công cụ enforce tự động** (Checkstyle / PMD / SpotBugs / ArchUnit) hoặc
@@ -18,7 +18,7 @@
 7. [Class Design & SOLID](#7-class-design--solid)
 8. [Objects vs Data Structures](#8-objects-vs-data-structures)
 9. [Java 21 Features](#9-java-21-features)
-10. [Architecture Rules R1–R17](#10-architecture-rules-r1r17)
+10. [Architecture Rules R1–R18](#10-architecture-rules-r1r18)
 11. [Performance & Concurrency](#11-performance--concurrency)
 12. [Database Performance](#12-database-performance)
 13. [Fault Tolerance & Circuit Breaker](#13-fault-tolerance--circuit-breaker)
@@ -326,15 +326,42 @@ BaseException (RuntimeException)         ← domain/exception/
     └── cause               — original exception
 ```
 
-Mỗi exception mang `errorCode` (string, ví dụ `"PRODUCT_NOT_FOUND"`) và `message`.
+Mỗi exception mang `errorCode` (stable string client nhận được) và message được resolve theo locale.
 `HttpStatus` **KHÔNG** nằm trong domain exception — `GlobalExceptionHandler` map `type → status`.
+
+**ErrorCode interface + enum:** mọi error code phải khai báo trong enum implements `ErrorCode`:
+
+```java
+// domain/exception/ErrorCode.java
+public interface ErrorCode {
+    String code();       // stable string gửi client: "PRODUCT_NOT_FOUND"
+    String messageKey(); // i18n key: "error.product.not_found"
+}
+
+// Enum đặt trong package của subdomain (không phải domain/exception/ chung)
+// domain/catalog/exception/ProductErrorCode.java
+public enum ProductErrorCode implements ErrorCode {
+    NOT_FOUND("PRODUCT_NOT_FOUND", "error.product.not_found"),
+    CODE_DUPLICATE("PRODUCT_CODE_DUPLICATE", "error.product.code_duplicate");
+    ...
+}
+```
+
+Message template sống trong `src/main/resources/i18n/errors*.properties`.
+`GlobalExceptionHandler` inject `MessageSource` và resolve theo `Accept-Language` header.
 
 ### 5.2 Quy tắc xử lý
 
 **Throw sớm, catch muộn:** validate ở boundary (Controller/Consumer), xử lý tập trung ở `@RestControllerAdvice`.
 
 ```java
-// GOOD — throw sớm (NotFoundException nằm trong domain/exception/)
+// GOOD — throw sớm với ErrorCode enum, không dùng string literal
+public ProductResult getById(int id) {
+    return productRepository.findById(id)
+        .orElseThrow(() -> new NotFoundException(ProductErrorCode.NOT_FOUND, id));
+}
+
+// BAD — string literal rải rác, không type-safe
 public ProductResult getById(int id) {
     return productRepository.findById(id)
         .orElseThrow(() -> new NotFoundException("PRODUCT_NOT_FOUND",
@@ -348,6 +375,21 @@ try {
     return null;
 }
 ```
+
+**Guard utility — thay thế inline null/blank/positive check:**
+
+```java
+// BAD — inline check rải rác trong service
+if (comId <= 0) throw new BadRequestException("INVALID_COMPANY", "comId must be positive");
+if (code == null || code.isBlank()) throw new BadRequestException("INVALID_CODE", "code blank");
+
+// GOOD — Guard tập trung, type-safe, một dòng
+Guard.positive(comId, CommonErrorCode.INVALID_COMPANY);
+Guard.notBlank(code, ProductErrorCode.INVALID_CODE);
+```
+
+`Guard` nằm tại `common/util/Guard.java`; cung cấp: `notBlank`, `notEmpty`, `notNull`,
+`positive(int)`, `positive(BigDecimal)`, `notNegativeIfPresent`, `future`, `futureOrPresent`.
 
 **Các rule bắt buộc:**
 - Cấm `catch (Exception e)` chung — bắt specific exception — **PMD** `AvoidCatchingGenericException`
@@ -485,7 +527,7 @@ public class ProductCatalogService {
 Nếu một nhóm method chỉ dùng một nhóm field → tín hiệu tách class.
 Ví dụ: `ProductCatalogService` phình to → tách `ProductImportService`, `ProductRelationshipService`.
 
-### 7.6 Ngưỡng tách Service (xem ADR-0013)
+### 7.6 Ngưỡng tách Service (xem ADR-0102)
 
 > **Số lượng method là tín hiệu phụ. Tiêu chí chính là SRP: một lý do để thay đổi.**
 > Khi service phức tạp → **tách service**, KHÔNG thêm interface (thêm interface không giải quyết complexity).
@@ -532,7 +574,8 @@ ProductRelationshipService  — quan hệ, bundle, pricing mode
 | Command | `application/{context}/command/` | Input application service — mọi kênh map về đây. `record` | `CreateProductCommand` |
 | Result | `application/{context}/result/` | Output application service. `record` | `ProductDetailResult` |
 | Domain Model | `domain/{context}/model/` | Enum, sealed interface thuộc domain. Thuần Java | `LifecycleState`, `RelationshipType` |
-| Domain Exception | `domain/exception/` | Extend `BaseException`. Không mang `HttpStatus` | `NotFoundException`, `ConflictException` |
+| Base Exception | `domain/exception/` | Extend `RuntimeException`. Không mang `HttpStatus` | `NotFoundException`, `ConflictException` |
+| ErrorCode Enum | `domain/{context}/exception/` hoặc `common/exception/` | Implements `ErrorCode`; khai báo code + messageKey | `ProductErrorCode`, `CommonErrorCode` |
 | JPA Entity | `infrastructure/relational/entity/` | Ánh xạ DB. `@Entity`. Không ra ngoài `infrastructure/` | `ProductJpaEntity` |
 | ES Document | `infrastructure/search/document/` | Ánh xạ ES. Read-only | `ProductDocument` |
 
@@ -641,7 +684,7 @@ Virtual threads phù hợp I/O-bound (gọi DB, ES, external API). CPU-bound v�
 
 ---
 
-## 10. Architecture Rules R1–R17
+## 10. Architecture Rules R1–R18
 
 > **Enforce:** ArchUnit test trong `src/test/java/.../arch/ArchitectureRulesTest.java`
 > Vi phạm bất kỳ rule nào → **build fail** trong CI.
@@ -686,7 +729,8 @@ Nếu Controller gọi thẳng entity, thay DB sẽ phá vỡ Controller.
 | **R14** | Class tên kết thúc `Exception` phải kế thừa `BaseException` | ArchUnit |
 | **R15** | Cấm `System.out`, `System.err`, `printStackTrace()` | ArchUnit `NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS` |
 | **R16** | Cấm `java.util.logging`; cấm throw `Exception`/`RuntimeException` chung | ArchUnit `NO_CLASSES_SHOULD_USE_JAVA_UTIL_LOGGING` + `NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS` |
-| **R17** | `@Service` có > 10 public method → **build fail** (SRP guard — xem §7.6, ADR-0013) | ArchUnit custom condition |
+| **R17** | `@Service` có > 10 public method → **build fail** (SRP guard — xem §7.6, ADR-0102) | ArchUnit custom condition |
+| **R18** | Mọi public endpoint method (`@GetMapping`, `@PostMapping`, v.v.) phải có `@Operation` — bắt buộc swagger documentation | ArchUnit custom condition |
 
 ---
 
@@ -958,3 +1002,15 @@ management.health.circuitbreakers.enabled: true
 | [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) | Clean Architecture có chọn lọc + ADR index |
 | `docs/ADR/` | Architecture Decision Records (0001–0013) — source of truth |
 | `CONTRIBUTING.md` | Definition of Done + PR template |
+
+---
+
+## Addendum: OpenAPI Documentation
+
+> **Enforce:** ArchUnit R18 cho `@Operation`. `@Tag` hiện là rule bắt buộc theo convention và review.
+
+- Mỗi `@RestController` phải có `@Tag(name = "...", description = "...")`.
+- Mỗi public endpoint method có HTTP mapping phải có `@Operation(summary = "...")`.
+- `@ApiResponse` được khuyến nghị cho lỗi đặc thù như `400`, `404`, `409`.
+- `@Schema` không bắt buộc cho record DTO đơn giản vì springdoc tự suy ra được.
+- Vi phạm bị chặn bởi ArchUnit R18.

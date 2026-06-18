@@ -1,4 +1,4 @@
-# ADR-0008: Observability mặc định Logstash + Elastic APM, OTel phát triển sau
+# ADR-0402: Observability mặc định Logstash + Elastic APM, OTel phát triển sau
 
 - Status: Accepted
 - Date: 2026-06-15

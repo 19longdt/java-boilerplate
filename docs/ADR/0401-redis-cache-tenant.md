@@ -1,4 +1,4 @@
-# ADR-0006: Redis cache cho logic xử lý, key bắt buộc chứa tenant
+# ADR-0401: Redis cache cho logic xử lý, key bắt buộc chứa tenant
 
 - Status: Accepted
 - Date: 2026-06-15
@@ -7,7 +7,7 @@
 ## Context
 
 Cần cache cho logic xử lý / đọc nóng để giảm tải DB. Service chạy nhiều instance → cache cục bộ thuần
-không đủ nhất quán. Quan trọng: hệ thống multi-datasource định tuyến theo tenant (ADR-0002), nên cache
+không đủ nhất quán. Quan trọng: hệ thống multi-datasource định tuyến theo tenant (ADR-0201), nên cache
 sai key sẽ gây rò rỉ dữ liệu giữa khách hàng.
 
 ## Decision

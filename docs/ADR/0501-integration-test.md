@@ -1,4 +1,4 @@
-# ADR-0010: Integration test với shared test instances, không Testcontainers
+# ADR-0501: Integration test với shared test instances, không Testcontainers
 
 - Status: Accepted
 - Date: 2026-06-15
