@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [ "master", "main", "develop" ]
+  pull_request:
+    branches: [ "master", "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Compile
+        run: mvn compile -B
+
+      - name: Unit Tests + ArchUnit
+        run: mvn test -B
+
+      - name: Static Analysis (Checkstyle + PMD + SpotBugs)
+        run: mvn checkstyle:check pmd:check pmd:cpd-check spotbugs:check -B
+
+      - name: Code Formatting (Spotless)
+        run: mvn spotless:check -B
+
+      - name: Integration Tests (skip gracefully when infra not available)
+        run: mvn verify -P integration-test -B
+        env:
+          MSSQL_PRIMARY_URL: ${{ secrets.MSSQL_PRIMARY_URL }}
+          MSSQL_PRIMARY_USERNAME: ${{ secrets.MSSQL_PRIMARY_USERNAME }}
+          MSSQL_PRIMARY_PASSWORD: ${{ secrets.MSSQL_PRIMARY_PASSWORD }}
+          MSSQL_SECONDARY_URL: ${{ secrets.MSSQL_SECONDARY_URL }}
+          MSSQL_SECONDARY_USERNAME: ${{ secrets.MSSQL_SECONDARY_USERNAME }}
+          MSSQL_SECONDARY_PASSWORD: ${{ secrets.MSSQL_SECONDARY_PASSWORD }}
+          PG_PRIMARY_URL: ${{ secrets.PG_PRIMARY_URL }}
+          PG_PRIMARY_USERNAME: ${{ secrets.PG_PRIMARY_USERNAME }}
+          PG_PRIMARY_PASSWORD: ${{ secrets.PG_PRIMARY_PASSWORD }}
+          PG_SECONDARY_URL: ${{ secrets.PG_SECONDARY_URL }}
+          PG_SECONDARY_USERNAME: ${{ secrets.PG_SECONDARY_USERNAME }}
+          PG_SECONDARY_PASSWORD: ${{ secrets.PG_SECONDARY_PASSWORD }}
+          REDIS_HOST: ${{ secrets.REDIS_HOST }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          ES_URIS: ${{ secrets.ES_URIS }}
+          ES_USERNAME: ${{ secrets.ES_USERNAME }}
+          ES_PASSWORD: ${{ secrets.ES_PASSWORD }}
+          KAFKA_BOOTSTRAP_SERVERS: ${{ secrets.KAFKA_BOOTSTRAP_SERVERS }}
+          TEST_RUN_ID: ${{ github.run_id }}
+
+      - name: Coverage Gate (JaCoCo >= 80% line / >= 70% branch)
+        run: mvn jacoco:check -B
+
+      - name: Package fat JAR (no Docker — ADR-0009)
+        run: mvn package -DskipTests -B
+
+      - name: Upload fat JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fat-jar
+          path: target/*.jar
+          retention-days: 7

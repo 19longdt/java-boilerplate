@@ -7,7 +7,7 @@
     Checkstyle configuration for java-boilerplate.
     Rules enforce source-level conventions that ArchUnit cannot check:
     Javadoc presence, method length, naming format, magic numbers.
-    See ADR-0011 §Checkstyle for rationale.
+    See ADR-0502 §Checkstyle for rationale.
 
     Run: mvn checkstyle:check
     Fix format: mvn spotless:apply (handles indent, braces, line endings)
@@ -33,7 +33,11 @@
         <property name="ignorePattern" value="^package.*|^import.*|a href|href|http://|https://|ftp://"/>
     </module>
 
+    <!-- Enables @SuppressWarnings("checkstyle:RuleName") on classes/methods -->
+    <module name="SuppressWarningsFilter"/>
+
     <module name="TreeWalker">
+        <module name="SuppressWarningsHolder"/>
 
         <!-- ── Javadoc ───────────────────────────────────────────────────── -->
         <module name="MissingJavadocType">
@@ -83,7 +87,7 @@
         <module name="RedundantImport"/>
         <module name="UnusedImports"/>
         <module name="ImportOrder">
-            <property name="groups" value="java,javax,jakarta,org,com"/>
+            <property name="groups" value="java,javax,jakarta,org,com,com.company"/>
             <property name="ordered" value="true"/>
             <property name="separated" value="true"/>
             <property name="option" value="top"/>
@@ -97,12 +101,23 @@
             <property name="tokens" value="METHOD_DEF, CTOR_DEF"/>
         </module>
 
+        <!-- ── Parameter count (§2.3: max 3 params; use Command/Query for more) ── -->
+        <module name="ParameterNumber">
+            <property name="max" value="3"/>
+            <property name="tokens" value="METHOD_DEF, CTOR_DEF"/>
+        </module>
+
         <!-- ── Magic numbers ──────────────────────────────────────────────── -->
         <module name="MagicNumber">
-            <property name="ignoreNumbers" value="-1, 0, 1, 2"/>
+            <property name="ignoreNumbers" value=""/>
             <property name="ignoreHashCodeMethod" value="true"/>
             <property name="ignoreAnnotation" value="true"/>
             <property name="ignoreFieldDeclaration" value="false"/>
+        </module>
+
+        <!-- ── Boolean complexity (max 3 operators &&/||/&/|/^ per expression) ── -->
+        <module name="BooleanExpressionComplexity">
+            <property name="max" value="3"/>
         </module>
 
         <!-- ── Code quality ───────────────────────────────────────────────── -->

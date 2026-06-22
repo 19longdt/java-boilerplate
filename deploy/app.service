@@ -1,0 +1,23 @@
+[Unit]
+Description=Java Boilerplate Service
+After=network.target
+
+[Service]
+User=appuser
+WorkingDirectory=/opt/java-boilerplate
+EnvironmentFile=/opt/java-boilerplate/.env
+ExecStart=/usr/bin/java \
+  -XX:+UseG1GC \
+  -XX:MaxRAMPercentage=75.0 \
+  -XX:MaxGCPauseMillis=200 \
+  -jar java-boilerplate-1.0.0-SNAPSHOT.jar \
+  --spring.profiles.active=prod \
+  --spring.config.location=file:/opt/java-boilerplate/application-prod.yml
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=java-boilerplate
+
+[Install]
+WantedBy=multi-user.target

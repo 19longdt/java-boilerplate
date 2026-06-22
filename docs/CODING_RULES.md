@@ -21,8 +21,9 @@
 10. [Architecture Rules R1–R18](#10-architecture-rules-r1r18)
 11. [Performance & Concurrency](#11-performance--concurrency)
 12. [Database Performance](#12-database-performance)
-13. [Fault Tolerance & Circuit Breaker](#13-fault-tolerance--circuit-breaker)
-14. [Boy Scout Rule & PR Checklist](#14-boy-scout-rule--pr-checklist)
+13. [MapStruct in Infrastructure](#13-mapstruct-in-infrastructure)
+14. [Fault Tolerance & Circuit Breaker](#14-fault-tolerance--circuit-breaker)
+15. [Boy Scout Rule & PR Checklist](#15-boy-scout-rule--pr-checklist)
 
 ---
 
@@ -576,8 +577,8 @@ ProductRelationshipService  — quan hệ, bundle, pricing mode
 | Domain Model | `domain/{context}/model/` | Enum, sealed interface thuộc domain. Thuần Java | `LifecycleState`, `RelationshipType` |
 | Base Exception | `domain/exception/` | Extend `RuntimeException`. Không mang `HttpStatus` | `NotFoundException`, `ConflictException` |
 | ErrorCode Enum | `domain/{context}/exception/` hoặc `common/exception/` | Implements `ErrorCode`; khai báo code + messageKey | `ProductErrorCode`, `CommonErrorCode` |
-| JPA Entity | `infrastructure/relational/entity/` | Ánh xạ DB. `@Entity`. Không ra ngoài `infrastructure/` | `ProductJpaEntity` |
-| ES Document | `infrastructure/search/document/` | Ánh xạ ES. Read-only | `ProductDocument` |
+| JPA Entity | `infrastructure/relational/{context}/entity/` | Ánh xạ DB. `@Entity`. Không ra ngoài `infrastructure/` | `ProductJpaEntity` |
+| ES Document | `infrastructure/nonrelational/{context}/document/` | Ánh xạ ES. Read-only | `ProductDocument` |
 
 ### 8.2 Record cho Command/Query/Result (Java 21)
 
@@ -805,13 +806,108 @@ Nếu Controller gọi thẳng entity, thay DB sẽ phá vỡ Controller.
 
 ---
 
-## 13. Fault Tolerance & Circuit Breaker
+## 13. MapStruct in Infrastructure
+
+> **Enforce:** Code review. Áp dụng cho `infrastructure.relational.*.adapter.*JpaMapper` và các
+> mapper hạ tầng tương tự. Không áp dụng mặc định cho presentation mapper hay application mapper.
+> Xem [ADR-0205](ADR/0205-mapstruct-mapping-rules.md).
+
+### 13.1 Placement — mapper đặt cùng package adapter
+
+```
+infrastructure/relational/{context}/adapter/
+    ProductJpaMapper.java              ← MapStruct interface
+    ProductRelationalRepository.java   ← gọi mapper, không giữ transform inline
+```
+
+### 13.2 Phân loại `ignore = true` — bắt buộc thuộc một trong 4 nhóm
+
+| Nhóm | Ý nghĩa | Ví dụ field |
+|------|---------|------------|
+| `generated` | DB sinh ra | `id` |
+| `immutable` | Set một lần khi create, không ghi đè | `creator`, `createTime` |
+| `managed elsewhere` | Hệ thống ngoài quản lý | `inventoryId`, `inventoryCount` |
+| `out of scope` | Không thuộc use case này | field chỉ dùng ở flow khác |
+
+```java
+// ĐÚNG — intent rõ ràng
+@Mapping(target = "id",             ignore = true)  // generated
+@Mapping(target = "creator",        ignore = true)  // immutable
+@Mapping(target = "createTime",     ignore = true)  // immutable
+@Mapping(target = "inventoryId",    ignore = true)  // managed elsewhere
+@Mapping(target = "inventoryCount", ignore = true)  // managed elsewhere
+@Mapping(target = "updater",        source = "command.updater")
+@Mapping(target = "updateTime",     source = "now")
+void applyUpdate(@MappingTarget ProductJpaEntity entity, UpdateProductCommand command, LocalDateTime now);
+```
+
+### 13.3 `ignore = true` ≠ patch semantics
+
+`ignore = true` nghĩa là field **không thuộc nguồn map**, giữ nguyên giá trị entity hiện có.
+Không dùng để biểu diễn *"nếu command.field == null thì không update"*.
+
+```java
+// SAI — nhầm ignore = true với patch
+@Mapping(target = "name", ignore = true)  // luôn bỏ qua name, kể cả khi có giá trị
+
+// ĐÚNG — partial update có method riêng
+@BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+void applyPatch(@MappingTarget ProductJpaEntity entity, PatchProductCommand command);
+```
+
+### 13.4 Full update dùng `@MappingTarget`
+
+```java
+// ĐÚNG — mutate entity JPA đang track, không tạo mới
+void applyUpdate(@MappingTarget ProductJpaEntity entity, UpdateProductCommand command, LocalDateTime now);
+```
+
+### 13.5 `expression` — chỉ cho data transform, không cho business rule
+
+```java
+// ĐÚNG — NFD normalization là kỹ thuật persistence, không phải business rule
+@Mapping(target = "normalizedName", expression = "java(normalizeName(command.name()))")
+ProductGroupJpaEntity toNewEntity(CreateGroupCommand command, LocalDateTime now);
+
+default String normalizeName(String value) {
+    return Normalizer.normalize(value, Normalizer.Form.NFD)
+        .replaceAll("\\p{M}+", "")
+        .trim()
+        .toUpperCase(Locale.ROOT);
+}
+
+// SAI — business rule trong mapper
+@Mapping(target = "tier", expression = "java(price.compareTo(THRESHOLD) > 0 ? PREMIUM : STANDARD)")
+```
+
+### 13.6 Timestamp — tham số, không gọi `now()` bên trong mapper
+
+```java
+// ĐÚNG — caller truyền now, test kiểm soát được
+ProductJpaEntity toNewEntity(CreateProductCommand command, LocalDateTime now);
+
+// SAI — không thể stub trong test
+@Mapping(target = "createTime", expression = "java(java.time.LocalDateTime.now())")
+```
+
+### 13.7 Checklist review
+
+- [ ] Mapper đặt trong `adapter/`, KHÔNG trong `entity/` hay `jpa/`
+- [ ] Mỗi `ignore = true` thuộc một trong 4 nhóm: generated / immutable / managed elsewhere / out of scope
+- [ ] Không dùng `ignore = true` để làm patch — partial update có method riêng
+- [ ] Full update dùng `@MappingTarget`, không tạo entity mới rồi merge
+- [ ] `expression` chỉ chứa data transform, không chứa business rule
+- [ ] `LocalDateTime.now()` nằm ở caller, truyền vào mapper như tham số
+
+---
+
+## 14. Fault Tolerance & Circuit Breaker
 
 > **Enforce:** Code review + integration test.
 > **Áp dụng:** gọi external service qua HTTP/REST.
 > **Không áp dụng:** inbound REST, DB call (HikariCP đủ), Kafka consumer (có DLQ riêng).
 
-### 13.1 3 lớp kết hợp BẮT BUỘC — thứ tự quan trọng
+### 14.1 3 lớp kết hợp BẮT BUỘC — thứ tự quan trọng
 
 ```
 TimeLimiter (ngoài) → CircuitBreaker → Retry (trong)
@@ -823,7 +919,7 @@ TimeLimiter (ngoài) → CircuitBreaker → Retry (trong)
 | `CircuitBreaker` | Sau ngưỡng failure rate, mở circuit → fallback ngay | Retry liên tục bão hòa external service |
 | `Retry` | Tự phục hồi transient error (connection refused, 503) | Transient error không tự hồi phục |
 
-### 13.2 Vị trí đặt annotation — outbound adapter, KHÔNG Service
+### 14.2 Vị trí đặt annotation — outbound adapter, KHÔNG Service
 
 ```java
 // ĐÚNG — đặt trên class trong application/client/
@@ -857,7 +953,7 @@ public class ProductPricingService {
 }
 ```
 
-### 13.3 Fallback — write vs read
+### 14.3 Fallback — write vs read
 
 ```java
 // Write operation — BẮT BUỘC throw BusinessException, không return default
@@ -875,7 +971,7 @@ private CompletableFuture<PricingResult> pricingFallback(PricingRequest req, Thr
 }
 ```
 
-### 13.4 Cấu hình — instance riêng per external service
+### 14.4 Cấu hình — instance riêng per external service
 
 ```yaml
 # KHÔNG dùng 1 config chung — mỗi external service có SLA khác nhau
@@ -913,7 +1009,7 @@ resilience4j:
         timeout-duration: 5s
 ```
 
-### 13.5 Observability
+### 14.5 Observability
 
 ```yaml
 management.health.circuitbreakers.enabled: true
@@ -923,7 +1019,7 @@ management.health.circuitbreakers.enabled: true
 - Micrometer tự expose: `resilience4j_circuitbreaker_state`, `resilience4j_circuitbreaker_failure_rate`
 - **Alert bắt buộc** khi `state = OPEN` kéo dài
 
-### 13.6 Gotcha — 3 lỗi phổ biến
+### 14.6 Gotcha — 3 lỗi phổ biến
 
 | Gotcha | Hậu quả | Fix |
 |--------|---------|-----|
@@ -931,7 +1027,7 @@ management.health.circuitbreakers.enabled: true
 | Thiếu `spring-boot-starter-aop` trong classpath | Annotation bị bỏ qua **im lặng**, không báo lỗi | Verify bằng integration test circuit breaker |
 | `@TimeLimiter` trên method sync (không return `CompletableFuture`) | `IllegalStateException` runtime | Wrap bằng `CompletableFuture.supplyAsync(...)` |
 
-### 13.7 Checklist
+### 14.7 Checklist
 
 - [ ] Annotation đặt trên **outbound adapter** (`application/client/`), KHÔNG trên application service
 - [ ] Method return `CompletableFuture<T>`
@@ -944,7 +1040,7 @@ management.health.circuitbreakers.enabled: true
 
 ---
 
-## 14. Boy Scout Rule & PR Checklist
+## 15. Boy Scout Rule & PR Checklist
 
 > Luôn rời khỏi code sạch hơn lúc bạn đến.
 > Mỗi lần đụng file: rename biến rõ hơn, extract method, xóa comment thừa, thêm `final`, thay `null` bằng `Optional`.

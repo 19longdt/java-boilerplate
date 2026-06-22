@@ -1,0 +1,5 @@
+# Infrastructure adapters implement application port interfaces — this is the hexagonal adapter
+# pattern. application.port is a stable interface boundary; adapters are the only implementors.
+.*infrastructure\.external\.ExternalInventoryClientAdapter.*application\.port\..*
+.*infrastructure\.relational\.idempotency\.JdbcIdempotencyStore.*application\.port\.idempotency\..*
+.*infrastructure\.tenant\.TenantResolverAdapter.*application\.port\.tenant\..*

@@ -24,6 +24,7 @@ Số ADR được tổ chức theo nhóm: `01xx` Kiến trúc · `02xx` Persiste
 | [0202](0202-tach-write-search.md) | Tách write repository (RDBMS) và search repository (ES) | Accepted |
 | [0203](0203-elasticsearch-readonly.md) | Elasticsearch read-only, sync qua CDC pipeline bên ngoài | Accepted |
 | [0204](0204-pk-identity-batch.md) | Giữ identity PK, dùng JDBC native cho batch insert | Accepted |
+| [0205](0205-mapstruct-mapping-rules.md) | MapStruct mapping rules cho infrastructure adapter | Accepted |
 
 ## Input Channels & Reliability
 

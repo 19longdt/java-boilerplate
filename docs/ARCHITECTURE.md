@@ -139,7 +139,10 @@ Giữ nguyên tắc cốt lõi, bỏ phần ceremony không có ROI:
 com.company.boilerplate/
 │
 ├── presentation/               ← nhận request từ bên ngoài
-│   ├── web/                    ← REST: Controller, DTO request/response, WebMapper
+│   ├── web/                    ← shared dto/ (BaseResponse, PageResponse) + GlobalExceptionHandler
+│   │   ├── catalog/            ← ProductController + ProductWebMapper + dto/
+│   │   ├── group/              ← ProductGroupController + ProductGroupWebMapper + dto/
+│   │   └── unit/               ← ProductUnitController + ProductUnitWebMapper + dto/
 │   ├── grpc/                   ← gRPC: Service, Mapper, Stub
 │   └── messaging/              ← Kafka: Consumer, Event DTO, EventMapper
 │
@@ -160,30 +163,34 @@ com.company.boilerplate/
 │
 ├── infrastructure/             ← biết JPA, Elasticsearch, JDBC
 │   ├── relational/
-│   │   ├── entity/             ← JPA Entity (không ra ngoài infrastructure)
-│   │   ├── jpa/                ← Spring Data JPA repository interface
-│   │   ├── impl/               ← implement domain repository
-│   │   └── routing/            ← TenantReadWriteRoutingDataSource, TenantContext
-│   └── search/
-│       ├── document/           ← Elasticsearch document class
-│       └── impl/               ← ProductEsRepository
+│   │   ├── catalog/            ← entity/ · jpa/ · adapter/ (ProductJpaEntity, ProductJpaRepository, ProductRelationalRepository)
+│   │   ├── group/              ← entity/ · jpa/ · adapter/
+│   │   ├── unit/               ← entity/ · jpa/ · adapter/
+│   │   ├── routing/            ← TenantReadWriteRoutingDataSource
+│   │   └── idempotency/        ← JdbcIdempotencyStore
+│   ├── nonrelational/
+│   │   └── catalog/
+│   │       ├── document/       ← ProductDocument
+│   │       └── adapter/        ← ProductEsRepository
+│   └── tenant/                 ← TenantContext (ThreadLocal), TenantResolverAdapter
 │
 ├── common/                     ← cross-cutting utilities (dùng ở ≥2 layer, không chứa business logic)
 │   ├── util/                   ← Guard (validate input)
-│   ├── exception/              ← CommonErrorCode, SystemErrorCode
-│   └── tenant/                 ← TenantInterceptor, TenantGrpcInterceptor, TenantKafkaInterceptor
+│   └── exception/              ← CommonErrorCode, SystemErrorCode
 │
-└── config/                     ← Spring bean wiring
-    ├── DataSourceConfig        ← multi-datasource routing setup
+└── config/                     ← Spring bean wiring (kết nối các layer)
+    ├── relational/             ← DataSourceConfig, JpaConfig, JpaAuditingConfig
+    ├── messaging/              ← KafkaConfig
+    ├── web/                    ← WebMvcConfig, SecurityConfig
+    ├── tenant/                 ← TenantInterceptor, TenantGrpcInterceptor, TenantKafkaInterceptor
     ├── AsyncConfig             ← ioTaskExecutor, cpuTaskExecutor
     ├── RedisConfig             ← tenant-aware cache
-    ├── KafkaConfig             ← consumer config
-    ├── SecurityConfig          ← JWT / auth
     └── ObservabilityConfig     ← Elastic APM, Micrometer
 ```
 
 **Quy tắc đặt file:**
-- `command/` và `result/` nằm **trong** sub-package của bounded context, không flat ở root `application/`
+- `command/`, `result/`, DTO, Mapper nằm **trong** sub-package của bounded context (`catalog/`, `group/`, `unit/`) — không flat ở root
+- Shared response wrapper (`BaseResponse`, `PageResponse`) ở `web/dto/` — dùng ở ≥2 domain
 - JPA Entity **không** được ra ngoài `infrastructure/` — application và domain không được import entity
 - Class vào `common/` khi: không thuộc domain context nào + được dùng ở ≥2 layer + không chứa business logic
 
@@ -201,7 +208,7 @@ HTTP Request
   → ProductCatalogService.create()     (application/catalog)
       Guard.notBlank(), Guard.positive()
       productRepository.existsByComIdAndName()
-  → ProductRelationalRepository.save() (infrastructure/relational/impl)
+  → ProductRelationalRepository.save() (infrastructure/relational/catalog/adapter)
       JPA entity ← ProductJpaEntity
   ← ProductResult
   → ProductWebMapper.toResponse()
@@ -225,7 +232,7 @@ gRPC Request
 
 ```
 Kafka Message
-  → TenantKafkaInterceptor             (common/tenant) — extract tenant từ header
+  → TenantKafkaInterceptor             (config/tenant) — extract tenant từ header
   → ProductConsumer                    (presentation/messaging)
   → JdbcIdempotencyStore.isProcessed() (application/idempotency) — skip nếu đã xử lý
   → ProductCatalogService.*()          (application/catalog)
@@ -260,7 +267,7 @@ Tenant được resolve từ HTTP header / gRPC metadata / Kafka header qua `Ten
 application layer
   → ProductSearchRepository (domain interface, read-only)
       ↓ implement
-  ProductEsRepository (infrastructure/search)
+  ProductEsRepository (infrastructure/nonrelational/catalog/adapter)
       ↓
   Elasticsearch cluster (chỉ đọc)
 ```

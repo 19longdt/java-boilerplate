@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+    <changeSet id="002-product-indexes" author="boilerplate">
+        <createIndex tableName="product" indexName="idx_product_com_id">
+            <column name="com_id"/>
+        </createIndex>
+        <createIndex tableName="product" indexName="idx_product_com_id_code" unique="true">
+            <column name="com_id"/>
+            <column name="code"/>
+        </createIndex>
+        <createIndex tableName="product" indexName="idx_product_active">
+            <column name="active"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="002-product-group-indexes" author="boilerplate">
+        <createIndex tableName="product_group" indexName="idx_product_group_com_id">
+            <column name="com_id"/>
+        </createIndex>
+        <createIndex tableName="product_group" indexName="idx_product_group_parent_id">
+            <column name="parent_id"/>
+        </createIndex>
+        <createIndex tableName="product_group" indexName="idx_product_group_normalized_name">
+            <column name="normalized_name"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="002-product-product-group-indexes" author="boilerplate">
+        <createIndex tableName="product_product_group" indexName="idx_product_group_assignment_product_id">
+            <column name="product_id"/>
+        </createIndex>
+        <createIndex tableName="product_product_group" indexName="idx_product_group_assignment_group_id">
+            <column name="product_group_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="002-product-unit-indexes" author="boilerplate">
+        <createIndex tableName="product_unit" indexName="idx_product_unit_com_id">
+            <column name="com_id"/>
+        </createIndex>
+        <createIndex tableName="product_unit" indexName="idx_product_unit_com_id_name">
+            <column name="com_id"/>
+            <column name="name"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="002-product-product-unit-indexes" author="boilerplate">
+        <createIndex tableName="product_product_unit" indexName="idx_product_unit_assignment_product_id">
+            <column name="product_id"/>
+        </createIndex>
+        <createIndex tableName="product_product_unit" indexName="idx_product_unit_assignment_primary">
+            <column name="product_id"/>
+            <column name="is_primary"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

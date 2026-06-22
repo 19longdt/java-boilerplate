@@ -1,0 +1,99 @@
+# Integration test profile — shared test instances or H2 fallback.
+# Real infra URLs injected via env vars in CI; H2 used when env vars are absent so the
+# Spring context always starts. Tests skip via BaseIT.assumeTrue when MSSQL_PRIMARY_URL is blank.
+
+app:
+  datasource:
+    mssql:
+      primary:
+        url: ${MSSQL_PRIMARY_URL:jdbc:h2:mem:mssql-primary;DB_CLOSE_DELAY=-1;MODE=MSSQLServer}
+        username: ${MSSQL_PRIMARY_USERNAME:sa}
+        password: ${MSSQL_PRIMARY_PASSWORD:}
+        driver-class-name: ${MSSQL_PRIMARY_DRIVER:org.h2.Driver}
+        hikari:
+          pool-name: mssql-primary-test
+          maximum-pool-size: 5
+          minimum-idle: 1
+          initialization-fail-timeout: -1
+      secondary:
+        url: ${MSSQL_SECONDARY_URL:jdbc:h2:mem:mssql-secondary;DB_CLOSE_DELAY=-1;MODE=MSSQLServer}
+        username: ${MSSQL_SECONDARY_USERNAME:sa}
+        password: ${MSSQL_SECONDARY_PASSWORD:}
+        driver-class-name: ${MSSQL_SECONDARY_DRIVER:org.h2.Driver}
+        hikari:
+          pool-name: mssql-secondary-test
+          maximum-pool-size: 5
+          minimum-idle: 1
+          initialization-fail-timeout: -1
+    postgresql:
+      primary:
+        url: ${PG_PRIMARY_URL:jdbc:h2:mem:pg-primary;DB_CLOSE_DELAY=-1;MODE=PostgreSQL}
+        username: ${PG_PRIMARY_USERNAME:sa}
+        password: ${PG_PRIMARY_PASSWORD:}
+        driver-class-name: ${PG_PRIMARY_DRIVER:org.h2.Driver}
+        hikari:
+          pool-name: pg-primary-test
+          maximum-pool-size: 5
+          minimum-idle: 1
+          initialization-fail-timeout: -1
+      secondary:
+        url: ${PG_SECONDARY_URL:jdbc:h2:mem:pg-secondary;DB_CLOSE_DELAY=-1;MODE=PostgreSQL}
+        username: ${PG_SECONDARY_USERNAME:sa}
+        password: ${PG_SECONDARY_PASSWORD:}
+        driver-class-name: ${PG_SECONDARY_DRIVER:org.h2.Driver}
+        hikari:
+          pool-name: pg-secondary-test
+          maximum-pool-size: 5
+          minimum-idle: 1
+          initialization-fail-timeout: -1
+
+  elasticsearch:
+    uris: ${ES_URIS:http://localhost:9200}
+    username: ${ES_USERNAME:}
+    password: ${ES_PASSWORD:}
+
+  cache:
+    type: none   # disable Redis cache in tests; re-enable selectively per IT class
+  security:
+    enabled: false   # JWT disabled in tests
+
+  kafka:
+    topics:
+      product-events: product-events${app.test.kafka-topic-suffix}
+
+  inbound:
+    grpc:
+      enabled: false
+    messaging:
+      enabled: true
+
+  # Data isolation — unique per CI run to avoid cross-run collisions
+  test:
+    run-id: ${TEST_RUN_ID:local-test}
+    es-index-prefix: product-test-${app.test.run-id}
+    kafka-topic-suffix: -${app.test.run-id}
+    redis-db: 15
+
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: test-consumer-${app.test.run-id}
+  liquibase:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: none
+    database-platform: org.hibernate.dialect.H2Dialect
+
+logging:
+  level:
+    com.company.boilerplate: DEBUG
+    org.springframework.security: WARN
+
+# External service URLs for circuit breaker tests (WireMock will bind to these)
+external:
+  pricing:
+    base-url: ${PRICING_BASE_URL:http://localhost:18081}
+  inventory:
+    base-url: ${INVENTORY_BASE_URL:http://localhost:18082}

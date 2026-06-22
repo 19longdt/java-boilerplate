@@ -1,0 +1,16 @@
+# Dev profile — structured logging to Logstash, security enabled, all infra required.
+# Credentials supplied via environment variables; no secrets in this file.
+
+spring:
+  liquibase:
+    enabled: true
+
+logging:
+  level:
+    com.company.boilerplate: DEBUG
+
+app:
+  security:
+    enabled: true
+  cache:
+    type: redis

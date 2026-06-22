@@ -8,8 +8,8 @@ import org.springframework.scheduling.annotation.EnableAsync;
 /**
  * Entry point of the Java boilerplate service.
  *
- * <p>Layered architecture: Input → Service → Repository. See docs/ARCHITECTURE.md and
- * docs/ADR/0001-kien-truc-layered-ranh-gioi-linh-hoat.md for architectural decisions.
+ * <p>Clean Architecture: presentation → application → domain ← infrastructure. See
+ * docs/ADR/0101-clean-architecture.md.
  *
  * <p>Elastic APM is self-attached at startup via ObservabilityConfig — no {@code -javaagent} flag
  * required on the JVM command line.
@@ -19,12 +19,12 @@ import org.springframework.scheduling.annotation.EnableAsync;
 @EnableAsync
 public class JavaBoilerplateApplication {
 
-  /**
-   * Boots the Spring application.
-   *
-   * @param args JVM startup arguments passed to Spring Boot
-   */
-  public static void main(String[] args) {
-    SpringApplication.run(JavaBoilerplateApplication.class, args);
-  }
+    /**
+     * Boots the Spring application.
+     *
+     * @param args JVM startup arguments passed to Spring Boot
+     */
+    public static void main(String[] args) {
+        SpringApplication.run(JavaBoilerplateApplication.class, args);
+    }
 }

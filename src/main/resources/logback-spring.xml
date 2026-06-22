@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+
+    <!--
+        Includes Spring Boot's standard conversion rules (color support, %wEx, etc.)
+        and wires the JUL→SLF4J bridge so libraries using java.util.logging
+        (Tomcat, some Kafka internals) also go through this config.
+    -->
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <!-- ── Appenders ──────────────────────────────────────────────────────── -->
+
+    <!-- Default: colored human-readable (local dev + tests) -->
+    <property name="CONSOLE_LOG_PATTERN"
+              value="%clr(%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}){faint} %clr(%5p) %clr(${PID:- }){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n%wEx"/>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${CONSOLE_LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+
+    <!-- Dev + Prod: override root to JSON → Logstash with console fallback -->
+    <springProfile name="dev,prod">
+        <appender name="LOGSTASH" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
+            <destination>${LOGSTASH_HOST:-localhost}:${LOGSTASH_PORT:-5000}</destination>
+            <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
+                <providers>
+                    <timestamp/>
+                    <logLevel/>
+                    <loggerName/>
+                    <message/>
+                    <mdc/>
+                    <arguments/>
+                    <stackTrace/>
+                    <pattern>
+                        <pattern>{"service": "${spring.application.name:-boilerplate}", "env": "${APP_ENV:-local}"}</pattern>
+                    </pattern>
+                </providers>
+            </encoder>
+            <reconnectionDelay>10 seconds</reconnectionDelay>
+        </appender>
+        <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder"/>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="LOGSTASH"/>
+            <appender-ref ref="CONSOLE_JSON"/>
+        </root>
+    </springProfile>
+
+    <!-- ── Logger levels (all profiles) ──────────────────────────────────── -->
+
+    <!-- HikariCP: INFO to see pool init/shutdown; suppress per-connection noise -->
+    <logger name="com.zaxxer.hikari" level="INFO"/>
+
+    <!-- Kafka: INFO for consumer/producer lifecycle; suppress coordinator noise -->
+    <logger name="org.apache.kafka" level="WARN"/>
+    <logger name="org.apache.kafka.clients.consumer.ConsumerConfig" level="INFO"/>
+    <logger name="org.apache.kafka.clients.producer.ProducerConfig" level="INFO"/>
+    <logger name="org.springframework.kafka" level="INFO"/>
+
+    <!-- Spring framework: suppress verbose startup noise -->
+    <logger name="org.springframework" level="WARN"/>
+    <logger name="org.springframework.web" level="WARN"/>
+    <logger name="org.springframework.security" level="WARN"/>
+    <logger name="org.springframework.boot.autoconfigure" level="WARN"/>
+    <logger name="org.springframework.data" level="WARN"/>
+    <!-- Keep mapping log visible on startup -->
+    <logger name="_org.springframework.web.servlet.HandlerMapping.Mappings" level="INFO"/>
+
+    <!-- Hibernate: suppress SQL dialect / DDL validation noise -->
+    <logger name="org.hibernate" level="WARN"/>
+    <logger name="org.hibernate.validator" level="WARN"/>
+
+    <!-- Liquibase -->
+    <logger name="liquibase" level="WARN"/>
+    <logger name="LiquibaseSchemaResolver" level="INFO"/>
+
+    <!-- Elasticsearch client -->
+    <logger name="org.elasticsearch.client" level="WARN"/>
+    <logger name="co.elastic" level="WARN"/>
+
+    <!-- gRPC -->
+    <logger name="io.grpc" level="WARN"/>
+
+    <!-- Misc -->
+    <logger name="io.swagger.v3" level="WARN"/>
+    <logger name="ch.qos.logback" level="WARN"/>
+
+</configuration>

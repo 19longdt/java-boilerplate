@@ -2,16 +2,34 @@ spring:
   application:
     name: java-boilerplate
 
+  messages:
+    basename: i18n/errors
+    encoding: UTF-8
+    cache-duration: -1
+    use-code-as-default-message: false
+
+  # Java 21 virtual threads — Spring MVC request threads and @Async use virtual threads
+  threads:
+    virtual:
+      enabled: true
+
   # ── JPA ──────────────────────────────────────────────────────────────────
   jpa:
     open-in-view: false
+    hibernate:
+      ddl-auto: none
     properties:
       hibernate:
+        dialect: org.hibernate.dialect.SQLServerDialect
         jdbc.batch_size: 50
         order_inserts: true
         order_updates: true
         default_batch_fetch_size: 100
-        # dialect is auto-detected per datasource — do not set globally
+
+  # ── Liquibase ─────────────────────────────────────────────────────────────
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+    enabled: false   # disabled by default; enable per environment that has a real DB
 
   # ── Kafka ─────────────────────────────────────────────────────────────────
   kafka:
@@ -23,6 +41,7 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
       properties:
         spring.json.trusted.packages: "com.company.boilerplate.*"
+        interceptor.classes: com.company.boilerplate.config.tenant.TenantKafkaInterceptor
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
@@ -57,7 +76,7 @@ app:
   datasource:
     mssql:
       primary:
-        url: ${MSSQL_PRIMARY_URL:jdbc:sqlserver://localhost:1433;databaseName=boilerplate}
+        jdbc-url: ${MSSQL_PRIMARY_URL:jdbc:sqlserver://localhost:1433;databaseName=boilerplate}
         username: ${MSSQL_PRIMARY_USERNAME:sa}
         password: ${MSSQL_PRIMARY_PASSWORD:}
         driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
@@ -69,7 +88,7 @@ app:
           max-lifetime: 1800000
           leak-detection-threshold: 60000
       secondary:
-        url: ${MSSQL_SECONDARY_URL:jdbc:sqlserver://localhost:1433;databaseName=boilerplate}
+        jdbc-url: ${MSSQL_SECONDARY_URL:jdbc:sqlserver://localhost:1433;databaseName=boilerplate}
         username: ${MSSQL_SECONDARY_USERNAME:sa}
         password: ${MSSQL_SECONDARY_PASSWORD:}
         driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
@@ -82,7 +101,7 @@ app:
           max-lifetime: 1800000
     postgresql:
       primary:
-        url: ${PG_PRIMARY_URL:jdbc:postgresql://localhost:5432/boilerplate}
+        jdbc-url: ${PG_PRIMARY_URL:jdbc:postgresql://localhost:5432/boilerplate}
         username: ${PG_PRIMARY_USERNAME:postgres}
         password: ${PG_PRIMARY_PASSWORD:}
         driver-class-name: org.postgresql.Driver
@@ -94,7 +113,7 @@ app:
           max-lifetime: 1800000
           leak-detection-threshold: 60000
       secondary:
-        url: ${PG_SECONDARY_URL:jdbc:postgresql://localhost:5432/boilerplate}
+        jdbc-url: ${PG_SECONDARY_URL:jdbc:postgresql://localhost:5432/boilerplate}
         username: ${PG_SECONDARY_USERNAME:postgres}
         password: ${PG_SECONDARY_PASSWORD:}
         driver-class-name: org.postgresql.Driver
@@ -113,9 +132,17 @@ app:
     password: ${ES_PASSWORD:}
 
   # ── Cache config ──────────────────────────────────────────────────────────
+  security:
+    internal-api-key: ${INTERNAL_API_KEY:}   # shared secret for service-to-service calls; empty = disabled
+
   cache:
     type: redis         # redis | two-tier | none
     default-ttl: 600s   # 10 minutes default TTL
+
+  # ── Kafka topics ──────────────────────────────────────────────────────────
+  kafka:
+    topics:
+      product-events: product-events
 
   # ── Inbound channel toggles ───────────────────────────────────────────────
   inbound:
@@ -143,11 +170,6 @@ management:
       prometheus:
         enabled: true
 
-# ── Logging ───────────────────────────────────────────────────────────────
-logging:
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
-
 # ── gRPC server ───────────────────────────────────────────────────────────
 grpc:
   server:
@@ -155,8 +177,7 @@ grpc:
     security:
       enabled: false  # configure TLS per environment
 
-# ── Resilience4j defaults ─────────────────────────────────────────────────
-# Override per external service instance in environment-specific YAMLs.
+# ── Resilience4j defaults + per-service instance overrides ───────────────
 resilience4j:
   circuitbreaker:
     configs:
@@ -174,7 +195,16 @@ resilience4j:
           - java.util.concurrent.TimeoutException
           - org.springframework.web.client.HttpServerErrorException
         ignore-exceptions:
-          - com.company.boilerplate.common.exception.BusinessException
+          - com.company.boilerplate.domain.exception.BaseException
+    instances:
+      externalPricing:
+        base-config: default
+        ignore-exceptions:
+          - com.company.boilerplate.domain.exception.BadRequestException
+      externalInventory:
+        base-config: default
+        failure-rate-threshold: 30
+        wait-duration-in-open-state: 60s
   retry:
     configs:
       default:
@@ -186,11 +216,23 @@ resilience4j:
           - java.util.concurrent.TimeoutException
         ignore-exceptions:
           - org.springframework.web.client.HttpClientErrorException
+    instances:
+      externalPricing:
+        base-config: default
+        max-attempts: 3
+      externalInventory:
+        base-config: default
+        max-attempts: 2
   timelimiter:
     configs:
       default:
         timeout-duration: 5s
         cancel-running-future: true
+    instances:
+      externalPricing:
+        timeout-duration: 3s
+      externalInventory:
+        timeout-duration: 5s
   bulkhead:
     configs:
       default:
@@ -202,10 +244,19 @@ logstash:
   host: ${LOGSTASH_HOST:localhost}
   port: ${LOGSTASH_PORT:5000}
 
-# ── Elastic APM (overridden per environment via elasticapm.properties) ───
+# ── Elastic APM ───────────────────────────────────────────────────────────
 elastic:
   apm:
+    enabled: ${ELASTIC_APM_ENABLED:false}
     server-url: ${ELASTIC_APM_SERVER_URL:http://localhost:8200}
     service-name: ${spring.application.name}
     environment: ${APP_ENV:local}
     application-packages: com.company.boilerplate
+    log-level: INFO
+    capture_body: all
+    instrument: true
+    enable_jdbc_statement: true
+    capture-headers: false
+    recording: true
+    span-frames-min-duration: 5ms
+    span-min-duration: 1ms

@@ -149,6 +149,8 @@ infrastructure/relational/
                                            đọc TenantContext → gọi đúng nội bộ repo
                                            mapping entity → Result nội bộ
   routing/
+    TenantReadWriteRoutingDataSource.java  ← routing theo TenantContext
+tenant/
     TenantContext.java                  ← vẫn dùng ThreadLocal như giai đoạn 1
 ```
 
@@ -171,7 +173,7 @@ primary/secondary datasource của mình.
 - `ProductRepository` interface (trong `domain/catalog/repository/`) nhận Command/primitive, trả Result — không đổi.
 - Application service không import bất cứ gì từ `infrastructure/`.
 - JPA Entity không ra khỏi `infrastructure/`.
-- `TenantContext` phải set ở mọi entrypoint (REST/gRPC/MQ) trong tầng `presentation/` và **PHẢI clear sau mỗi request** (tránh leak).
+- `TenantContext` phải set ở mọi entrypoint (REST/gRPC/MQ) qua interceptor trong `config/tenant/` và **PHẢI clear sau mỗi request** (tránh leak).
 - Mỗi request chỉ chạm đúng 1 RDBMS — tránh distributed transaction.
 - `@Transactional(readOnly = true)` trên **mọi** method chỉ đọc — không chỉ để routing mà còn tối ưu JPA dirty-checking.
 

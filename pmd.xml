@@ -8,7 +8,7 @@
     <!--
         PMD ruleset for java-boilerplate.
         HIGH severity → fail build; MEDIUM → warning.
-        See ADR-0011 §PMD for rationale.
+        See ADR-0502 §PMD for rationale.
 
         Exclude MapStruct generated files via pmd-exclusions.properties.
         Run: mvn pmd:check pmd:cpd-check
@@ -29,7 +29,7 @@
     </rule>
     <rule ref="category/java/design.xml/TooManyMethods">
         <properties>
-            <property name="maxmethods" value="25"/>
+            <property name="maxmethods" value="10"/>
         </properties>
     </rule>
 

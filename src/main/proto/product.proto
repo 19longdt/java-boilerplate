@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+option java_package = "com.company.boilerplate.presentation.grpc.stub";
+option java_outer_classname = "ProductProto";
+option java_multiple_files = false;
+
+package boilerplate.catalog.v1;
+
+// ---- Request messages ----
+
+message CreateProductRequest {
+  int32  com_id              = 1;
+  string code                = 2;
+  string name                = 3;
+  string unit                = 4;
+  string in_price            = 5;
+  string out_price           = 6;
+  string bar_code            = 7;
+  string bar_code_2          = 8;
+  string vat_rate            = 9;
+  string description         = 10;
+  bool   active              = 11;
+  int32  creator             = 12;
+  string image               = 13;
+  bool   inventory_tracking  = 14;
+}
+
+message GetProductRequest {
+  int32 product_id = 1;
+}
+
+message UpdateProductRequest {
+  int32  product_id          = 1;
+  int32  com_id              = 2;
+  string code                = 3;
+  string name                = 4;
+  string unit                = 5;
+  string in_price            = 6;
+  string out_price           = 7;
+  string bar_code            = 8;
+  string bar_code_2          = 9;
+  string vat_rate            = 10;
+  string description         = 11;
+  bool   active              = 12;
+  int32  updater             = 13;
+  string image               = 14;
+  bool   inventory_tracking  = 15;
+}
+
+message UpdateActiveRequest {
+  int32 product_id = 1;
+  bool active = 2;
+}
+
+message Empty {}
+
+// ---- Response messages ----
+
+message ProductResponse {
+  int32  id         = 1;
+  int32  com_id     = 2;
+  string code       = 3;
+  string name       = 4;
+  string unit       = 5;
+  string in_price   = 6;
+  string out_price  = 7;
+  bool   active     = 8;
+}
+
+// ---- Service ----
+
+service ProductService {
+  rpc CreateProduct (CreateProductRequest) returns (ProductResponse);
+  rpc GetProduct    (GetProductRequest)    returns (ProductResponse);
+  rpc UpdateProduct (UpdateProductRequest) returns (ProductResponse);
+  rpc UpdateActive  (UpdateActiveRequest)  returns (Empty);
+}

@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+    <changeSet id="001-create-product" author="boilerplate">
+        <createTable tableName="product">
+            <column name="id" type="INT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="com_id" type="INT"/>
+            <column name="code" type="NVARCHAR(50)"/>
+            <column name="name" type="NVARCHAR(500)"/>
+            <column name="unit" type="NVARCHAR(255)"/>
+            <column name="in_price" type="DECIMAL(21,6)"/>
+            <column name="out_price" type="DECIMAL(21,6)"/>
+            <column name="bar_code" type="VARCHAR(50)"/>
+            <column name="bar_code_2" type="VARCHAR(50)"/>
+            <column name="vat_rate" type="DECIMAL(21,6)"/>
+            <column name="inventory_id" type="INT"/>
+            <column name="inventory_count" type="DECIMAL(21,6)"/>
+            <column name="description" type="CLOB"/>
+            <column name="active" type="BOOLEAN"/>
+            <column name="creator" type="INT"/>
+            <column name="updater" type="INT"/>
+            <column name="create_time" type="TIMESTAMP"/>
+            <column name="update_time" type="TIMESTAMP"/>
+            <column name="image" type="NVARCHAR(500)"/>
+            <column name="inventory_tracking" type="BOOLEAN"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="001-create-product-group" author="boilerplate">
+        <createTable tableName="product_group">
+            <column name="id" type="INT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="com_id" type="INT"/>
+            <column name="name" type="NVARCHAR(512)"/>
+            <column name="code" type="NVARCHAR(512)"/>
+            <column name="description" type="NVARCHAR(512)"/>
+            <column name="creator" type="INT"/>
+            <column name="updater" type="INT"/>
+            <column name="create_time" type="TIMESTAMP"/>
+            <column name="update_time" type="TIMESTAMP"/>
+            <column name="normalized_name" type="NVARCHAR(512)"/>
+            <column name="parent_id" type="BIGINT"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="001-create-product-product-group" author="boilerplate">
+        <createTable tableName="product_product_group">
+            <column name="id" type="INT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="product_id" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="product_group_id" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updater" type="INT"/>
+            <column name="creator" type="INT"/>
+            <column name="create_time" type="TIMESTAMP"/>
+            <column name="update_time" type="TIMESTAMP"/>
+        </createTable>
+        <addUniqueConstraint
+            tableName="product_product_group"
+            columnNames="product_id,product_group_id"
+            constraintName="uk_product_group_assignment"/>
+    </changeSet>
+
+    <changeSet id="001-create-product-unit" author="boilerplate">
+        <createTable tableName="product_unit">
+            <column name="id" type="INT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="com_id" type="INT"/>
+            <column name="name" type="NVARCHAR(255)"/>
+            <column name="description" type="NVARCHAR(512)"/>
+            <column name="eb_id" type="INT"/>
+            <column name="active" type="BOOLEAN"/>
+            <column name="create_time" type="TIMESTAMP"/>
+            <column name="updater" type="INT"/>
+            <column name="update_time" type="TIMESTAMP"/>
+            <column name="creator" type="INT"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="001-create-product-product-unit" author="boilerplate">
+        <createTable tableName="product_product_unit">
+            <column name="id" type="INT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="com_id" type="INT"/>
+            <column name="product_id" type="INT"/>
+            <column name="product_unit_id" type="INT"/>
+            <column name="unit_name" type="NVARCHAR(255)"/>
+            <column name="is_primary" type="BOOLEAN"/>
+            <column name="convert_rate" type="DECIMAL(21,6)"/>
+            <column name="formula" type="BOOLEAN"/>
+            <column name="purchase_price" type="DECIMAL(21,6)"/>
+            <column name="sale_price" type="DECIMAL(21,6)"/>
+            <column name="direct_sale" type="BOOLEAN"/>
+            <column name="description" type="NVARCHAR(100)"/>
+            <column name="on_hand" type="DECIMAL(21,6)"/>
+            <column name="unit_normalized_name" type="NVARCHAR(512)"/>
+            <column name="bar_code" type="VARCHAR(50)"/>
+            <column name="product_name" type="NVARCHAR(512)"/>
+            <column name="normalized_name" type="VARCHAR(800)"/>
+            <column name="creator" type="INT"/>
+            <column name="updater" type="INT"/>
+            <column name="create_time" type="TIMESTAMP"/>
+            <column name="update_time" type="TIMESTAMP"/>
+        </createTable>
+        <addUniqueConstraint
+            tableName="product_product_unit"
+            columnNames="product_id,product_unit_id"
+            constraintName="uk_product_unit_assignment"/>
+    </changeSet>
+
+</databaseChangeLog>

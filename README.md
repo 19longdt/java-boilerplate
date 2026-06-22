@@ -14,8 +14,8 @@ cd java-boilerplate
 # Build + unit tests + static analysis (không cần infra)
 mvn verify
 
-# Chạy ở local (H2 in-memory, security tắt)
-mvn spring-boot:run -Dspring-boot.run.profiles=local
+# Chạy với env var đã set (xem phần Config bên dưới)
+mvn spring-boot:run
 ```
 
 Build success → `target/java-boilerplate-*.jar`.
@@ -33,33 +33,25 @@ Build success → `target/java-boilerplate-*.jar`.
 | Elasticsearch | 8.x | Read-only — đồng bộ qua CDC pipeline ngoài |
 | Kafka | 3.x | Topic: `product-events` (cấu hình qua env var) |
 
-Chạy `local` profile: tất cả infra thay bằng H2 in-memory, không cần cài gì thêm.
-
 ---
 
 ## Config
 
-### 1. Copy example config
-
-```bash
-cp deploy/application-prod.yml.example deploy/application-prod.yml
-```
-
-### 2. Set environment variables
+### 1. Set environment variables
 
 | Biến | Mô tả |
 |------|-------|
 | `MSSQL_PRIMARY_URL` | JDBC URL MSSQL primary, ví dụ `jdbc:sqlserver://host:1433;database=mydb` |
-| `MSSQL_PRIMARY_USER` | Username MSSQL primary |
+| `MSSQL_PRIMARY_USERNAME` | Username MSSQL primary |
 | `MSSQL_PRIMARY_PASSWORD` | Password MSSQL primary |
 | `MSSQL_SECONDARY_URL` | JDBC URL MSSQL read-only replica |
-| `MSSQL_SECONDARY_USER` | Username MSSQL secondary |
+| `MSSQL_SECONDARY_USERNAME` | Username MSSQL secondary |
 | `MSSQL_SECONDARY_PASSWORD` | Password MSSQL secondary |
 | `PG_PRIMARY_URL` | JDBC URL PostgreSQL primary |
-| `PG_PRIMARY_USER` | Username PG primary |
+| `PG_PRIMARY_USERNAME` | Username PG primary |
 | `PG_PRIMARY_PASSWORD` | Password PG primary |
 | `PG_SECONDARY_URL` | JDBC URL PostgreSQL secondary |
-| `PG_SECONDARY_USER` | Username PG secondary |
+| `PG_SECONDARY_USERNAME` | Username PG secondary |
 | `PG_SECONDARY_PASSWORD` | Password PG secondary |
 | `REDIS_HOST` | Redis hostname |
 | `REDIS_PORT` | Redis port (default 6379) |
@@ -70,11 +62,10 @@ cp deploy/application-prod.yml.example deploy/application-prod.yml
 | `ELASTIC_APM_SERVER_URL` | Elastic APM server URL |
 | `JWT_ISSUER_URI` | JWT issuer URI (OAuth2 / Keycloak) |
 
-### 3. Chạy trên Linux
+### 2. Chạy trên Linux
 
 ```bash
 cp target/java-boilerplate-*.jar /opt/java-boilerplate/
-cp deploy/application-prod.yml /opt/java-boilerplate/
 cp deploy/start.sh /opt/java-boilerplate/
 
 # Chạy thủ công
@@ -85,11 +76,10 @@ cp deploy/app.service /etc/systemd/system/java-boilerplate.service
 systemctl enable --now java-boilerplate
 ```
 
-### 4. Chạy trên Windows
+### 3. Chạy trên Windows
 
 ```bat
 copy target\java-boilerplate-*.jar C:\opt\java-boilerplate\
-copy deploy\application-prod.yml C:\opt\java-boilerplate\
 C:\opt\java-boilerplate\start.bat
 ```
 
@@ -124,7 +114,7 @@ Hoặc thủ công — theo đúng 6 bước:
 1. **Domain model & repository interface** — `domain/{module}/model/` + `domain/{module}/repository/{Module}Repository.java`
 2. **Application service** — `application/{module}/{Module}Service.java` + `command/`, `result/`, `query/`
 3. **Infrastructure** — `infrastructure/relational/entity/{Module}JpaEntity.java` + `impl/{Module}RelationalRepository.java`
-4. **Presentation** — `presentation/web/{Module}Controller.java`
+4. **Presentation** — `presentation/web/{module}/{Module}Controller.java` + `{Module}WebMapper.java` + `dto/`
 5. **DB migration** — Liquibase changeset trong `src/main/resources/db/changelog/`
 6. **Test** — unit test cho service; ArchUnit R1–R17 tự apply, không cần sửa
 
@@ -166,7 +156,6 @@ xem [ADR-0201](docs/ADR/0201-multi-datasource-routing.md).
 # application.yml
 app.inbound.grpc.enabled: false
 app.inbound.messaging.enabled: false
-app.security.enabled: false    # local dev — KHÔNG dùng cho production
 ```
 
 ---
@@ -199,10 +188,10 @@ Jobs: `compile` → `unit-test` → `checkstyle` → `spotless` → `integration
 Secrets cần set trong GitHub repository:
 
 ```
-MSSQL_PRIMARY_URL, MSSQL_PRIMARY_USER, MSSQL_PRIMARY_PASSWORD
-MSSQL_SECONDARY_URL, MSSQL_SECONDARY_USER, MSSQL_SECONDARY_PASSWORD
-PG_PRIMARY_URL, PG_PRIMARY_USER, PG_PRIMARY_PASSWORD
-PG_SECONDARY_URL, PG_SECONDARY_USER, PG_SECONDARY_PASSWORD
+MSSQL_PRIMARY_URL, MSSQL_PRIMARY_USERNAME, MSSQL_PRIMARY_PASSWORD
+MSSQL_SECONDARY_URL, MSSQL_SECONDARY_USERNAME, MSSQL_SECONDARY_PASSWORD
+PG_PRIMARY_URL, PG_PRIMARY_USERNAME, PG_PRIMARY_PASSWORD
+PG_SECONDARY_URL, PG_SECONDARY_USERNAME, PG_SECONDARY_PASSWORD
 ```
 
 ---
@@ -212,9 +201,8 @@ PG_SECONDARY_URL, PG_SECONDARY_USER, PG_SECONDARY_PASSWORD
 | Tài liệu | Nội dung |
 |----------|---------|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Clean Architecture + package structure + ADR index |
-| [docs/CODING_RULES.md](docs/CODING_RULES.md) | 14 coding rules bắt buộc (R1–R17, Javadoc, formatting, v.v.) |
-| [docs/ADR/](docs/ADR/) | Architecture Decision Records 0001–0014 |
+| [docs/CODING_RULES.md](docs/CODING_RULES.md) | Coding rules bắt buộc (R1–R18, Javadoc, formatting) |
+| [docs/ADR/](docs/ADR/) | Architecture Decision Records (0101–0502) |
 | [docs/rules/performance.md](docs/rules/performance.md) | Thread pool, caching, concurrency safety |
 | [docs/rules/database-performance.md](docs/rules/database-performance.md) | Index, N+1, bulk insert, HikariCP |
 | [docs/rules/fault-tolerance.md](docs/rules/fault-tolerance.md) | Circuit breaker, retry, time limiter |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Definition of Done, PR template, commit convention |

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.24.xsd">
+
+    <include file="common/001-create-product-tables.xml" relativeToChangelogFile="true"/>
+    <include file="common/002-create-indexes.xml" relativeToChangelogFile="true"/>
+    <include file="common/003-create-idempotency-table.xml" relativeToChangelogFile="true"/>
+
+</databaseChangeLog>

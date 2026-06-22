@@ -9,7 +9,7 @@
         SpotBugs exclusion filter for java-boilerplate.
         HIGH severity bugs fail build; MEDIUM → warning.
         find-sec-bugs adds OWASP Top 10 detectors.
-        See ADR-0011 §SpotBugs for rationale.
+        See ADR-0502 §SpotBugs for rationale.
     -->
 
     <!-- Exclude MapStruct generated mapper implementations -->
