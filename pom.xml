@@ -416,6 +416,30 @@
                 </executions>
             </plugin>
 
+            <!-- ===== Git hooks — point to tracked .githooks/ directory ===== -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>install-git-hooks</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <exec executable="git" failonerror="false">
+                                    <arg value="config"/>
+                                    <arg value="core.hooksPath"/>
+                                    <arg value=".githooks"/>
+                                </exec>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <!-- ===== Surefire — exclude IT classes from unit test phase ===== -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

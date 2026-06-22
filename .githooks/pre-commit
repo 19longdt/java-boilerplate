@@ -1,0 +1,44 @@
+#!/bin/sh
+set -e
+
+echo "=========================================="
+echo "Pre-commit checks: Format + Coverage"
+echo "=========================================="
+echo ""
+
+# 1. Format check
+echo "1️⃣  Running Spotless format check..."
+mvn spotless:check
+
+if [ $? -ne 0 ]; then
+    echo ""
+    echo "❌ Code format violations detected."
+    echo "Applying automatic fixes with: mvn spotless:apply"
+    echo ""
+    mvn spotless:apply
+
+    echo ""
+    echo "✅ Format fixed. Please review changes and stage them:"
+    echo "   git add ."
+    echo "   git commit"
+    exit 1
+fi
+
+echo "✅ Format check passed."
+echo ""
+
+# 2. Test + Coverage check
+echo "2️⃣  Running tests + coverage check (≥90% required)..."
+mvn clean verify -DskipITs > /dev/null 2>&1
+
+if [ $? -ne 0 ]; then
+    echo "❌ Tests or coverage gate failed."
+    echo "Run 'mvn verify' to see detailed report."
+    exit 1
+fi
+
+echo "✅ All tests passed + coverage check passed (≥90%)."
+echo ""
+echo "=========================================="
+echo "✅ All pre-commit checks passed!"
+echo "=========================================="
